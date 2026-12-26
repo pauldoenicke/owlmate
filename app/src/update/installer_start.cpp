@@ -8,11 +8,11 @@ InstallerStart::InstallerStart(QStringList arguments, QObject *parent) : AppInst
 {
 }
 
-void InstallerStart::install(const QString &file, const QByteArray &)
+void InstallerStart::install(const QString &file, const QByteArray &sha256)
 {
-    // Detached, because it has to outlive the app.
-    const bool started = QProcess::startDetached(file, arguments_, QFileInfo(file).absolutePath());
-    QMetaObject::invokeMethod(this, [this, started, file] {
+    startChecked(file, sha256, [this, file] {
+        // Detached, because it has to outlive the app.
+        const bool started = QProcess::startDetached(file, arguments_, QFileInfo(file).absolutePath());
         emit finished(started ? InstallResult{InstallResult::Kind::Quit} : InstallResult{InstallResult::Kind::Failed, {UpdateError::Code::StartFailed, file}});
-    }, Qt::QueuedConnection);
+    });
 }

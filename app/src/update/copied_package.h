@@ -17,3 +17,7 @@ class QThread;
 // is deleted.
 void copyChecked(const QString &from, const QString &to, const QByteArray &sha256, QObject *context,
                  std::function<void(const std::optional<UpdateError> &error)> callback);
+
+// Checks in a thread of its own that the file still has the checksum, the same way.
+void checkPackage(const QString &file, const QByteArray &sha256, QObject *context,
+                  std::function<void(const std::optional<UpdateError> &error)> callback);

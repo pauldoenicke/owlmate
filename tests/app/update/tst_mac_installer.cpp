@@ -26,6 +26,7 @@ private slots:
     void opensThePackageIfItContainsNoApp();
     void opensThePackageIfTheCopyFails();
     void comesBackIfTheNewVersionDoesNotStart();
+    void refusesAChangedPackage();
 
 private:
     // A .dmg, which the fake hdiutil "attaches" by copying the folder that the file names
@@ -94,7 +95,7 @@ MacInstaller::Tools TestMacInstaller::tools(const QString &ditto)
 InstallResult TestMacInstaller::install(MacInstaller &installer, const QString &file)
 {
     QSignalSpy finished(&installer, &AppInstaller::finished);
-    installer.install(file, {});
+    installer.install(file, FakePrograms::sha256(FakePrograms::read(file)));
     if (!finished.isEmpty())
         return {InstallResult::Kind::Failed, {UpdateError::Code::Busy, "too early"}};
     [&] { QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20'000); }();
@@ -188,6 +189,25 @@ void TestMacInstaller::comesBackIfTheNewVersionDoesNotStart()
     QCOMPARE(result.error.code, UpdateError::Code::StartFailed);
     QVERIFY(FakePrograms::read(bundle_ + "/Contents/MacOS/OwlMate").contains("old version"));
     QVERIFY(!QFileInfo::exists(ReplaceAndRestart::oldPath(bundle_)));
+}
+
+void TestMacInstaller::refusesAChangedPackage()
+{
+    for (const QString &bundle : {bundle_, QString()}) {
+        // Without a bundle, the package would only be opened.
+        MacInstaller installer(bundle, folder_->filePath("markers"), 5s, tools());
+        const QString file = package(FakePrograms::startingVersion(log_));
+        QSignalSpy finished(&installer, &AppInstaller::finished);
+        // Changed after it was checked
+        installer.install(file, FakePrograms::sha256("the checked package"));
+        QTRY_COMPARE(finished.size(), 1);
+        const auto result = finished.first().first().value<InstallResult>();
+        QCOMPARE(result.kind, InstallResult::Kind::Failed);
+        QCOMPARE(result.error.code, UpdateError::Code::WrongChecksum);
+        QVERIFY(!QFile::exists(folder_->filePath("hdiutil.log")));
+        QVERIFY(opened_.isEmpty());
+        QVERIFY(FakePrograms::read(bundle_ + "/Contents/MacOS/OwlMate").contains("old version"));
+    }
 }
 
 QTEST_GUILESS_MAIN(TestMacInstaller)

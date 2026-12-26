@@ -39,3 +39,22 @@ void copyChecked(const QString &from, const QString &to, const QByteArray &sha25
     QObject::connect(thread, &QThread::finished, context, [result, callback] { callback(*result); });
     thread->start();
 }
+
+void checkPackage(const QString &file, const QByteArray &sha256, QObject *context,
+                  std::function<void(const std::optional<UpdateError> &error)> callback)
+{
+    auto result = std::make_shared<std::optional<UpdateError>>();
+    QThread *thread = QThread::create([file, sha256, result] {
+        using enum UpdateError::Code;
+        QFile package(file);
+        const std::atomic_bool never = false;
+        const std::optional<QByteArray> sum = package.open(QIODevice::ReadOnly) ? sha256Of(package, never) : std::nullopt;
+        if (!sum)
+            *result = UpdateError{CannotWrite, file};
+        else if (sha256.isEmpty() || *sum != sha256)
+            *result = UpdateError{WrongChecksum, file};
+    });
+    QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    QObject::connect(thread, &QThread::finished, context, [result, callback] { callback(*result); });
+    thread->start();
+}

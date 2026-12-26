@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "update/android_installer.h"
+#include "update/android_install_call.h"
 
 #include <QCoreApplication>
+#include <QJniEnvironment>
 #include <QJniObject>
 
-// packaging/android/src/io/github/pauldoenicke/owlmate/AppInstall.java
-Q_DECLARE_JNI_CLASS(AppInstall, "io/github/pauldoenicke/owlmate/AppInstall")
-
-void AndroidInstaller::install(const QString &file, const QByteArray &)
+void AndroidInstaller::install(const QString &file, const QByteArray &sha256)
 {
-    const QJniObject activity = QNativeInterface::QAndroidApplication::context();
-    const jint answer = QtJniTypes::AppInstall::callStaticMethod<jint>("install", activity.object<jobject>(), file);
-    InstallResult result{InstallResult::Kind::Failed, {UpdateError::Code::StartFailed, file}};
-    if (answer == 0)
-        result = {InstallResult::Kind::HandedOver};
-    else if (answer == 1)
-        result = {InstallResult::Kind::NeedsPermission};
-    QMetaObject::invokeMethod(this, [this, result] { emit finished(result); }, Qt::QueuedConnection);
+    startChecked(file, sha256, [this, file] {
+        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+        QJniEnvironment environment;
+        jint answer = static_cast<jint>(AndroidInstallAnswer::Failed);
+        if (activity.isValid()) {
+            answer = QJniObject::callStaticMethod<jint>(kAppInstallClass, kAppInstallMethod, kAppInstallSignature, activity.object(),
+                                                        QJniObject::fromString(file).object<jstring>());
+        }
+        // A missing method or an exception in Java counts as a failure, never as a success.
+        if (environment.checkAndClearExceptions())
+            answer = static_cast<jint>(AndroidInstallAnswer::Failed);
+        InstallResult result{InstallResult::Kind::Failed, {UpdateError::Code::StartFailed, file}};
+        if (answer == static_cast<jint>(AndroidInstallAnswer::HandedOver))
+            result = {InstallResult::Kind::HandedOver};
+        else if (answer == static_cast<jint>(AndroidInstallAnswer::NeedsPermission))
+            result = {InstallResult::Kind::NeedsPermission};
+        emit finished(result);
+    });
 }

@@ -14,9 +14,11 @@ import java.io.File;
 /** Hands a new version of the app to the installer of Android, which asks the user. Called from C++. */
 public final class AppInstall
 {
-    public static final int HANDED_OVER = 0;
-    public static final int NEEDS_PERMISSION = 1;
-    public static final int FAILED = 2;
+    // Zero is a failure, because a call from C++ that does not reach this method also returns zero.
+    // Keep them and the signature of install() in line with app/src/update/android_install_call.h.
+    public static final int FAILED = 0;
+    public static final int HANDED_OVER = 1;
+    public static final int NEEDS_PERMISSION = 2;
 
     private AppInstall()
     {

@@ -27,6 +27,8 @@ public:
     AppWindow &app() { return album_.app(); }
     FakeAppGitHub &github() { return github_; }
     AppUpdates *updates() { return app().singleton<AppUpdates>("AppUpdates"); }
+    // As after a new start of the app, which forgets the loaded version
+    void restart() { updates()->setSource(github_.settings(folder_.filePath(QStringLiteral("app-update")))); }
     void setInstaller(FakeInstaller *installer) { updates()->setInstaller(installer_ = installer); }
     void finishInstall(const InstallResult &result) { emit installer_->finished(result); }
 
@@ -124,9 +126,11 @@ void saveAppUpdate(const QString &folder)
     album.finishInstall({InstallResult::Kind::Failed, {UpdateError::Code::StartFailed}});
     album.save(QStringLiteral("start-failed"));
 
-    // A release without signature
+    // A release whose signature is listed, but missing. Without one at all, it would not be offered.
     github.releases = {};
-    github.add({.version = QStringLiteral("0.3.0"), .withSignature = false, .notes = kNotes});
+    github.add({.version = QStringLiteral("0.3.0"), .notes = kNotes});
+    github.files.remove(QStringLiteral("v0.3.0/") + kSignatureName);
+    album.restart();
     album.setInstaller(new FakeInstaller);
     album.check();
     album.updates()->download();

@@ -138,7 +138,7 @@ A Qt from the Linux distribution (prefix `/usr`) is not bundled. Use the Qt from
 
 The app installs a new version of itself only if `SHA256SUMS` of the release carries a valid signature of the maintainer, see [architecture.md](architecture.md#new-versions-of-the-app). The private key exists only on the computer of the maintainer. It never goes into the repository, into GitHub Secrets, into a workflow or into a test. The tests make their own keys while they run.
 
-**Once**, create the key pair in a folder outside the repository, for example on an encrypted disk. The script refuses folders inside the repository and never overwrites a key:
+**Once**, create the key pair in a folder outside the repository, for example on an encrypted disk. The script refuses folders inside this or any other git repository and never overwrites a key:
 
 ```bash
 scripts/release-key.sh <folder outside the repository>
@@ -146,13 +146,15 @@ scripts/release-key.sh <folder outside the repository>
 
 It prints the path of the public key. Copy that file to `packaging/release-signing-key.pub` and commit it. Only builds that contain it can install new versions themselves. Keep a backup of the private key in a second safe place: without it, no further version can be signed, and every installed app would need a new one by hand.
 
-**After every release**, sign it. The script downloads `SHA256SUMS` with `gh`, signs it with `openssl`, checks the signature against `packaging/release-signing-key.pub` and uploads `SHA256SUMS.sig` to the release:
+**After every release**, sign it. A signature vouches for every file of the release, so first run `git fetch`, then:
 
 ```bash
 scripts/sign-release.sh v0.2.0 <folder>/release-signing-key.pem
 ```
 
-Until then, the apps show the new version, but only link to its page. If the key is lost or may be known to others, create a new one, publish a version with the new public key, and install that version by hand everywhere. A signature of the old key can no longer be trusted.
+The script downloads every file of the release with `gh` and compares each with `SHA256SUMS`. It refuses lines of another form and files that `SHA256SUMS` does not list. It looks up the commit of the tag and refuses it unless it is part of `origin/main` in this clone. Then it shows the tag, the commit with its title, `origin/main` and `SHA256SUMS`, and asks. Compare this with what you released. Only after `y` does it sign with `openssl`, check the signature against `packaging/release-signing-key.pub` and upload `SHA256SUMS.sig`.
+
+Until then, apps that contain the key do not offer the new version at all, because they could not install it. Apps built without a key show it with a link to its page. If the key is lost or may be known to others, create a new one, publish a version with the new public key, and install that version by hand everywhere. A signature of the old key can no longer be trusted.
 
 ## Continuous integration
 

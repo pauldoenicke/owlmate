@@ -9,10 +9,12 @@
 #include <QTimer>
 
 #include <chrono>
+#include <functional>
 #include <optional>
 
 // Puts a new version in the place of the running one and starts it. The old one stays beside it until the new one
-// reports that its window is there, see confirmUpdatedStart(). If that does not happen in time, the old one comes back.
+// reports that its window is there, see confirmUpdatedStart(). If that does not happen in time, the new one is ended
+// and the old one comes back.
 // For a file such as the AppImage and for a folder such as OwlMate.app.
 class ReplaceAndRestart : public QObject
 {
@@ -26,6 +28,8 @@ public:
         QString markerFolder; // for the file that the new version creates
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
         std::chrono::milliseconds startTimeout{30'000};
+        // Asked before the old version is moved and while the new one starts. If it says yes, the old one stays.
+        std::function<bool()> locked = {};
     };
 
     explicit ReplaceAndRestart(const Plan &plan, QObject *parent = nullptr);
@@ -45,7 +49,10 @@ private:
     void rollBack(const UpdateError &error);
 
     const Plan plan_;
+    bool isLocked() const { return plan_.locked && plan_.locked(); }
+
     QString marker_;
+    qint64 pid_ = 0; // of the new version, as long as it may run beside this one
     QTimer poll_;
     QDeadlineTimer deadline_;
 };

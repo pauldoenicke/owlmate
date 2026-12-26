@@ -12,6 +12,8 @@
 #include <QUrl>
 #elif defined(Q_OS_LINUX)
 #include "update/appimage_installer.h"
+
+#include <QCoreApplication>
 #endif
 
 #include <chrono>
@@ -35,7 +37,9 @@ AppInstaller *createAppInstaller(QObject *parent)
 #elif defined(Q_OS_WIN)
     return new InstallerStart({}, parent);
 #elif defined(Q_OS_LINUX)
-    return new AppImageInstaller(qEnvironmentVariable("APPIMAGE"), appUpdateFolder(), kStartTimeout, parent);
+    return new AppImageInstaller(AppImageInstaller::runningAppImage(qEnvironmentVariable("APPIMAGE"), qEnvironmentVariable("APPDIR"),
+                                                                    QCoreApplication::applicationFilePath()),
+                                 appUpdateFolder(), kStartTimeout, parent);
 #else
     return new PageOnly(ManualReason::NotPackaged, parent);
 #endif

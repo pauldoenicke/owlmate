@@ -5,6 +5,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QStorageInfo>
 
 namespace {
 
@@ -30,9 +31,20 @@ QProcessEnvironment environmentForNewVersion()
 
 } // namespace
 
-AppImageInstaller::AppImageInstaller(const QString &appImage, const QString &markerFolder, std::chrono::milliseconds startTimeout, QObject *parent)
-    : AppInstaller(parent), appImage_(appImage), markerFolder_(markerFolder), startTimeout_(startTimeout)
+AppImageInstaller::AppImageInstaller(const QString &appImage, const QString &markerFolder, std::chrono::milliseconds startTimeout, QObject *parent,
+                                     FreeBytes freeBytes)
+    : AppInstaller(parent), appImage_(appImage), markerFolder_(markerFolder), startTimeout_(startTimeout),
+      freeBytes_(freeBytes ? std::move(freeBytes) : FreeBytes([](const QString &folder) { return QStorageInfo(folder).bytesAvailable(); }))
 {
+}
+
+QString AppImageInstaller::runningAppImage(const QString &appImage, const QString &appDir, const QString &program)
+{
+    if (appImage.isEmpty() || appDir.isEmpty() || program.isEmpty())
+        return {};
+    const QString mounted = QDir::cleanPath(QFileInfo(appDir).absoluteFilePath());
+    const QString running = QDir::cleanPath(QFileInfo(program).absoluteFilePath());
+    return running.startsWith(mounted + u'/') ? appImage : QString();
 }
 
 InstallSupport AppImageInstaller::support() const
@@ -61,13 +73,21 @@ void AppImageInstaller::install(const QString &file, const QByteArray &sha256)
     }
     const QString target = QFileInfo(appImage_).absoluteFilePath();
     const QString prepared = preparedPath(target);
+    // The copy goes beside the old one, which may be on another disk than the download.
+    const qint64 needed = QFileInfo(file).size();
+    if (freeBytes_(QFileInfo(target).absolutePath()) < needed) {
+        QMetaObject::invokeMethod(this, [this, needed] {
+            emit finished({InstallResult::Kind::Failed, {UpdateError::Code::NoSpace, QStringLiteral("%1 bytes needed beside the AppImage").arg(needed)}});
+        }, Qt::QueuedConnection);
+        return;
+    }
     copyChecked(file, prepared, sha256, this, [this, target, prepared](const std::optional<UpdateError> &error) {
         if (error) {
             emit finished({InstallResult::Kind::Failed, *error});
             return;
         }
-        replacement_ = std::make_unique<ReplaceAndRestart>(
-            ReplaceAndRestart::Plan{target, prepared, target, markerFolder_, environmentForNewVersion(), startTimeout_});
+        replacement_ = std::make_unique<ReplaceAndRestart>(ReplaceAndRestart::Plan{
+            target, prepared, target, markerFolder_, environmentForNewVersion(), startTimeout_, [this] { return isLocked(); }});
         connect(replacement_.get(), &ReplaceAndRestart::finished, this, [this, prepared](const std::optional<UpdateError> &error) {
             QFile::remove(prepared);
             if (error)

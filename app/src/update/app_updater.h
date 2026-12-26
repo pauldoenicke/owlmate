@@ -8,6 +8,7 @@
 
 #include <QBuffer>
 #include <QFile>
+#include <QLockFile>
 #include <QObject>
 
 #include <memory>
@@ -76,6 +77,7 @@ private:
     AppRelease release_;
     QByteArray expected_; // checksum of the file, from the signed list
     QFile part_;
+    QLockFile lock_;
     std::shared_ptr<Hashing> hashing_;
     std::unique_ptr<QObject> task_; // for what follows later
 };

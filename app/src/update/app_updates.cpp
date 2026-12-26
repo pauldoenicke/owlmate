@@ -29,10 +29,10 @@ AppUpdates *AppUpdates::create(QQmlEngine *engine, QJSEngine *)
 }
 
 AppUpdates::AppUpdates(GameAnalysis *analysis, Presentation *presentation, QObject *parent)
-    : QObject(parent), analysis_(analysis), presentation_(presentation), installer_(createAppInstaller(nullptr))
+    : QObject(parent), analysis_(analysis), presentation_(presentation)
 {
     setSource({});
-    connect(installer_.get(), &AppInstaller::finished, this, &AppUpdates::finishInstall);
+    setInstaller(createAppInstaller(nullptr));
     if (analysis_)
         connect(analysis_, &GameAnalysis::lockedChanged, this, &AppUpdates::updateBlock);
     if (presentation_)
@@ -54,6 +54,8 @@ void AppUpdates::setInstaller(AppInstaller *installer)
 {
     installer_.reset(installer);
     installer_->setParent(nullptr);
+    // A game or a presentation may begin while it copies or starts the new version.
+    installer_->setLockCheck([this] { return isBlocked(); });
     connect(installer_.get(), &AppInstaller::finished, this, &AppUpdates::finishInstall);
     emit changed();
     emit textChanged();
@@ -253,7 +255,8 @@ void AppUpdates::checkIfDue()
 
 void AppUpdates::startCheck(bool quietly)
 {
-    if (isBlocked() || isBusy())
+    // A search would forget the checked file, which may be on its way to the installation right now.
+    if (isBlocked() || isBusy() || isReadyToInstall())
         return;
     quiet_ = quietly;
     updater_->check();
@@ -290,8 +293,14 @@ bool AppUpdates::isReadyToInstall() const
 
 void AppUpdates::install()
 {
-    if (!isReadyToInstall())
+    // That one ends with installEnded().
+    if (state_ == Installing)
         return;
+    // The app waits for the answer, whatever the reason.
+    if (!isReadyToInstall()) {
+        emit installEnded(false);
+        return;
+    }
     if (isBlocked()) {
         setState(Failed, appUpdateErrorText({UpdateError::Code::Locked}, offered()));
         emit installEnded(false);
@@ -340,8 +349,14 @@ void AppUpdates::finishInstall(const InstallResult &result)
     using Kind = InstallResult::Kind;
     switch (result.kind) {
     case Kind::Quit:
-        emit installEnded(true);
-        return;
+        if (!isBlocked()) {
+            emit installEnded(true);
+            return;
+        }
+        // The new version answered just when a game against a friend or a presentation began. That goes on here.
+        setState(Installed, tr("OwlMate %1 ist installiert und läuft schon in einem eigenen Fenster. Beende diese Version nach der "
+                               "Partie oder der Präsentation.").arg(version));
+        break;
     case Kind::HandedOver:
         setState(Installed, tr("Android fragt jetzt, ob OwlMate %1 installiert werden soll. Deine Partien und Einstellungen bleiben. "
                                "Meldet Android einen Fehler, lade die Version von ihrer Seite.").arg(version));

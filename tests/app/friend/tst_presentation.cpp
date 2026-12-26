@@ -4,12 +4,15 @@
 #include "presentation/presentation.h"
 #include "presentation/shared_board.h"
 #include "update/app_updates.h"
+#include "update/fake_app_github.h"
+#include "update/fake_installer.h"
 #include "tests/app/wide_font.h"
 
 #include <QElapsedTimer>
 #include <QHash>
 #include <algorithm>
 #include <QScopeGuard>
+#include <QSignalSpy>
 
 using namespace std::chrono_literals;
 
@@ -125,8 +128,26 @@ private slots:
     void limitStaysWithTheGame();
     void floodWhileLookingAround();
     void noAppUpdateDuringAPresentation();
+    void noAppInstallationDuringAPresentation();
+    void doesNotQuitWhenAPresentationBeginsDuringTheInstallation();
 
 private:
+    // A checked new version for Anna, after a finished game
+    FakeInstaller *loadAppUpdate(FakeAppGitHub &github, const QTemporaryDir &folder)
+    {
+        finishGame();
+        github.add({.version = "0.2.0"});
+        AppUpdates *updates = anna().singleton<AppUpdates>("AppUpdates");
+        updates->setSource(github.settings(folder.filePath("app-update")));
+        auto *installer = new FakeInstaller;
+        installer->answers = false;
+        updates->setInstaller(installer);
+        updates->check();
+        [&] { QTRY_COMPARE(updates->offered(), "0.2.0"); }();
+        updates->download();
+        [&] { QTRY_COMPARE(updates->state(), AppUpdates::Ready); }();
+        return installer;
+    }
     FriendWindow &anna() { return *friends_->anna; }
     FriendWindow &ben() { return *friends_->ben; }
     Presentation *presentation(FriendWindow &app) { return app.singleton<Presentation>("Presentation"); }
@@ -1081,6 +1102,45 @@ void TestPresentation::noAppUpdateDuringAPresentation()
     pass();
     QTRY_VERIFY(!anna().singleton<AppUpdates>("AppUpdates")->isBlocked());
     QTRY_VERIFY(!ben().singleton<AppUpdates>("AppUpdates")->isBlocked());
+}
+
+void TestPresentation::noAppInstallationDuringAPresentation()
+{
+    FakeAppGitHub github;
+    const QTemporaryDir folder;
+    FakeInstaller *installer = loadAppUpdate(github, folder);
+    QVERIFY(installer);
+    AppUpdates *updates = anna().singleton<AppUpdates>("AppUpdates");
+    anna().press("Gemeinsam analysieren");
+    pass();
+    QVERIFY(presentation(anna())->isActive());
+    QSignalSpy ended(updates, &AppUpdates::installEnded);
+    updates->install();
+    QCOMPARE(ended.size(), 1);
+    QCOMPARE(ended.first().first(), false);
+    QVERIFY(installer->files.isEmpty());
+    QCOMPARE(updates->text(), "Während einer Partie gegen einen Freund oder einer Präsentation lädt und installiert OwlMate keine neue Version.");
+}
+
+void TestPresentation::doesNotQuitWhenAPresentationBeginsDuringTheInstallation()
+{
+    FakeAppGitHub github;
+    const QTemporaryDir folder;
+    FakeInstaller *installer = loadAppUpdate(github, folder);
+    QVERIFY(installer);
+    AppUpdates *updates = anna().singleton<AppUpdates>("AppUpdates");
+    QSignalSpy ended(updates, &AppUpdates::installEnded);
+    updates->install();
+    QCOMPARE(updates->state(), AppUpdates::Installing);
+    // Ben has asked for it, and Anna starts it while the new version is copied or starts.
+    anna().press("Gemeinsam analysieren");
+    pass();
+    QVERIFY(presentation(anna())->isActive());
+    emit installer->finished({InstallResult::Kind::Quit});
+    QCOMPARE(ended.size(), 1);
+    QCOMPARE(ended.first().first(), false);
+    QCOMPARE(updates->state(), AppUpdates::Installed);
+    QVERIFY(presentation(anna())->isActive());
 }
 
 int main(int argc, char **argv)

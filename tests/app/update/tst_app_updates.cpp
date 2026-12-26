@@ -27,6 +27,9 @@ private slots:
     void reportsOffline();
     void stopsWhenAGameAgainstAFriendBegins();
     void installsNothingDuringAGameAgainstAFriend();
+    void doesNotQuitWhenAGameBeginsDuringTheInstallation();
+    void searchesNotWhileADownloadWaits();
+    void alwaysEndsTheInstallation();
 
 private:
     AppUpdates *updates() { return app_->singleton<AppUpdates>("AppUpdates"); }
@@ -204,13 +207,22 @@ void TestAppUpdates::failedInstallationKeepsTheDownload()
 
 void TestAppUpdates::refusesUnsignedReleases()
 {
+    // Published, but not signed yet: not offered
     github_->add({.version = "0.2.0", .withSignature = false});
     FakeInstaller *installer = connect();
     updates()->check();
-    QTRY_COMPARE(updates()->offered(), "0.2.0");
+    QTRY_COMPARE(github_->searches(), 1);
+    QTRY_VERIFY(!updates()->isBusy());
+    QVERIFY(updates()->offered().isEmpty());
+    QCOMPARE(updates()->text(), "Du hast die neueste Version, OwlMate " + updates()->current() + ".");
+    // Listed, but the file is gone
+    github_->add({.version = "0.3.0"});
+    github_->files.remove("v0.3.0/" + kSignatureName);
+    updates()->check();
+    QTRY_COMPARE(updates()->offered(), "0.3.0");
     updates()->download();
     QTRY_COMPARE(updates()->state(), AppUpdates::Failed);
-    QVERIFY2(updates()->text().startsWith("OwlMate 0.2.0 ist noch nicht signiert. Ohne Signatur installiert OwlMate nichts."),
+    QVERIFY2(updates()->text().startsWith("OwlMate 0.3.0 ist noch nicht signiert. Ohne Signatur installiert OwlMate nichts."),
              qPrintable(updates()->text()));
     QVERIFY(!updates()->isReadyToInstall());
     updates()->install();
@@ -309,6 +321,54 @@ void TestAppUpdates::installsNothingDuringAGameAgainstAFriend()
     updates()->install();
     QTRY_COMPARE(ended.size(), 2);
     QCOMPARE(installer->files.size(), 1);
+}
+
+void TestAppUpdates::doesNotQuitWhenAGameBeginsDuringTheInstallation()
+{
+    github_->add({.version = "0.2.0"});
+    FakeInstaller *installer = connect();
+    installer->answers = false;
+    searchAndLoad();
+    QSignalSpy ended(updates(), &AppUpdates::installEnded);
+    updates()->install();
+    QCOMPARE(updates()->state(), AppUpdates::Installing);
+    QVERIFY(!installer->lockedNow());
+    // A friend joins while the new version is copied or starts. The installer asks before every step.
+    analysis()->setLocked(true);
+    QVERIFY(installer->lockedNow());
+    emit installer->finished({InstallResult::Kind::Quit});
+    QCOMPARE(ended.size(), 1);
+    QCOMPARE(ended.first().first(), false);
+    QCOMPARE(updates()->state(), AppUpdates::Installed);
+    QVERIFY2(updates()->text().contains("nach der Partie"), qPrintable(updates()->text()));
+}
+
+void TestAppUpdates::searchesNotWhileADownloadWaits()
+{
+    github_->add({.version = "0.2.0"});
+    connect();
+    searchAndLoad();
+    // For example the daily search, while the question about unsaved games is open
+    const int searches = github_->searches();
+    updates()->check();
+    QTest::qWait(50);
+    QCOMPARE(github_->searches(), searches);
+    QVERIFY(updates()->isReadyToInstall());
+    QCOMPARE(updates()->state(), AppUpdates::Ready);
+    QSignalSpy ended(updates(), &AppUpdates::installEnded);
+    updates()->install();
+    QTRY_COMPARE(ended.size(), 1);
+    QCOMPARE(ended.first().first(), true);
+}
+
+void TestAppUpdates::alwaysEndsTheInstallation()
+{
+    // Nothing to install, but the app waits for the answer.
+    connect();
+    QSignalSpy ended(updates(), &AppUpdates::installEnded);
+    updates()->install();
+    QCOMPARE(ended.size(), 1);
+    QCOMPARE(ended.first().first(), false);
 }
 
 int main(int argc, char **argv)

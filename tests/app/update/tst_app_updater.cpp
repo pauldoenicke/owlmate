@@ -37,6 +37,8 @@ private slots:
     void needsSpace();
     void needsWritePermission();
     void canBeCancelledDuringTheDownload();
+    void offersOnlySignedReleases();
+    void keepsTheDownloadOfAnotherWindow();
 
 private:
     std::optional<AppRelease> search(AppUpdater &updater);
@@ -247,7 +249,15 @@ void TestAppUpdater::refusesAWrongDigestOfGitHub()
 void TestAppUpdater::refusesWithoutChecksums()
 {
     github_->add({.version = "0.2.0", .withChecksums = false});
-    const std::optional<UpdateError> error = searchAndDownload();
+    // Not offered with a key, see offersOnlySignedReleases(), but refused also from an older list
+    AppUpdater updater(github_->settings(path_));
+    QVERIFY(!search(updater));
+    AppUpdateSettings settings = github_->settings(path_);
+    settings.publicKey.clear();
+    AppUpdater withoutKey(settings);
+    const std::optional<AppRelease> release = search(withoutKey);
+    QVERIFY(release);
+    const std::optional<UpdateError> error = download(updater, *release);
     QVERIFY(error);
     QCOMPARE(error->code, UpdateError::Code::NoChecksum);
     QCOMPARE(github_->downloads("AppImage"), 0);
@@ -271,7 +281,15 @@ void TestAppUpdater::refusesWithoutChecksums()
 void TestAppUpdater::refusesWithoutSignature()
 {
     github_->add({.version = "0.2.0", .withSignature = false});
-    const std::optional<UpdateError> error = searchAndDownload();
+    AppUpdater updater(github_->settings(path_));
+    // Not offered at all, see offersOnlySignedReleases(). But a release from an older list is refused as well.
+    QVERIFY(!search(updater));
+    AppUpdateSettings settings = github_->settings(path_);
+    settings.publicKey.clear();
+    AppUpdater withoutKey(settings);
+    const std::optional<AppRelease> release = search(withoutKey);
+    QVERIFY(release);
+    const std::optional<UpdateError> error = download(updater, *release);
     QVERIFY(error);
     QCOMPARE(error->code, UpdateError::Code::NoSignature);
     QCOMPARE(github_->downloads("AppImage"), 0);
@@ -410,6 +428,49 @@ void TestAppUpdater::canBeCancelledDuringTheDownload()
     stall = false;
     QCOMPARE(download(updater, *newest), std::nullopt);
     QCOMPARE(QFileInfo(updater.file()).size(), content.size());
+}
+
+void TestAppUpdater::offersOnlySignedReleases()
+{
+    // Published, but not signed yet
+    github_->add({.version = "0.2.0"});
+    github_->add({.version = "0.3.0", .withSignature = false});
+    AppUpdater updater(github_->settings(path_));
+    const std::optional<AppRelease> newest = search(updater);
+    QVERIFY(newest);
+    QCOMPARE(newest->version, "0.2.0");
+    // An app without a key only links to the page, so there the newest counts.
+    AppUpdateSettings settings = github_->settings(path_);
+    settings.publicKey.clear();
+    AppUpdater withoutKey(settings);
+    const std::optional<AppRelease> linked = search(withoutKey);
+    QVERIFY(linked);
+    QCOMPARE(linked->version, "0.3.0");
+}
+
+void TestAppUpdater::keepsTheDownloadOfAnotherWindow()
+{
+    github_->add({.version = "0.2.0"});
+    auto first = std::make_unique<AppUpdater>(github_->settings(path_));
+    const std::optional<AppRelease> older = search(*first);
+    QVERIFY(older);
+    QVERIFY(!download(*first, *older));
+    const QString file = first->file();
+    QVERIFY(QFile::exists(file));
+    // A second window finds a newer version while the first one waits for the user.
+    github_->add({.version = "0.3.0"});
+    AppUpdater second(github_->settings(path_));
+    const std::optional<AppRelease> newer = search(second);
+    QVERIFY(newer);
+    const std::optional<UpdateError> error = download(second, *newer);
+    QVERIFY(error);
+    QCOMPARE(error->code, UpdateError::Code::Busy);
+    QVERIFY(QFile::exists(file));
+    QCOMPARE(first->file(), file);
+    // Once the first one has ended, the folder is free again.
+    first.reset();
+    QVERIFY(!download(second, *newer));
+    QVERIFY(QFile::exists(second.file()));
 }
 
 QTEST_GUILESS_MAIN(TestAppUpdater)

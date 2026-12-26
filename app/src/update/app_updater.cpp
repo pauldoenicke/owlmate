@@ -14,6 +14,8 @@
 namespace {
 
 constexpr auto kPartEnd = QLatin1StringView(".part");
+// Held by the window whose download is in the folder, from the download until it ends or forgets it
+constexpr auto kLockName = QLatin1StringView(".lock");
 
 } // namespace
 
@@ -24,8 +26,10 @@ struct AppUpdater::Hashing {
 };
 
 AppUpdater::AppUpdater(const AppUpdateSettings &settings, QObject *parent)
-    : QObject(parent), settings_(settings), transfer_(settings.timeout)
+    : QObject(parent), settings_(settings), transfer_(settings.timeout), lock_(settings.folder + u'/' + kLockName)
 {
+    // Only a lock of a window that has ended counts as left over, never one of a long download.
+    lock_.setStaleLockTime(0);
     connect(&transfer_, &HttpTransfer::progressed, this, [this](qint64 bytes) {
         if (step_ == Step::File)
             emit progressed(bytes);
@@ -84,6 +88,8 @@ void AppUpdater::download(const AppRelease &release)
         failLater({NoSignature, kSignatureName});
     else if (!QDir().mkpath(settings_.folder))
         failLater({CannotWrite, settings_.folder});
+    else if (!lock_.isLocked() && !lock_.tryLock(0))
+        failLater({Busy, QStringLiteral("Another window loads or keeps a version")});
     else
         fetch(Step::Checksums, downloadAddress(kChecksumsName), settings_.maxChecksumBytes);
 }
@@ -109,6 +115,9 @@ void AppUpdater::setState(State state)
     if (state == state_)
         return;
     state_ = state;
+    // Nothing of this window waits in the folder any longer.
+    if (state == State::Idle && lock_.isLocked())
+        lock_.unlock();
     emit stateChanged();
 }
 
@@ -131,7 +140,8 @@ void AppUpdater::received()
             return;
         }
         setState(State::Idle);
-        emit checked(newestAppRelease(*releases, settings_.running, settings_.fileEnd));
+        // With a key, an unsigned release could only fail. Without one, the app only links to the page.
+        emit checked(newestAppRelease(*releases, settings_.running, settings_.fileEnd, !settings_.publicKey.isEmpty()));
         return;
     }
     case Step::Checksums:
@@ -163,7 +173,7 @@ void AppUpdater::fetchFile()
     // Only one version waits at a time.
     const QStringList names = QDir(settings_.folder).entryList(QDir::Files | QDir::Hidden | QDir::System);
     for (const QString &name : names) {
-        if (name != release_.file->name && name != release_.file->name + kPartEnd)
+        if (name != release_.file->name && name != release_.file->name + kPartEnd && !name.startsWith(kLockName))
             QFile::remove(settings_.folder + u'/' + name);
     }
     // Loaded before, for example when the installation was not started.

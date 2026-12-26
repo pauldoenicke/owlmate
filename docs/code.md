@@ -47,10 +47,11 @@
 | `src/update/release_verification.*` | Decides about signature, line in `SHA256SUMS` and `digest` before anything is loaded |
 | `src/update/app_update_error_text.*` | Explains every error in German |
 | `src/update/daily_check.*` | `DailyCheck`: question, switch and time of the last search, also for Stockfish |
-| `src/update/app_installer.h`, `create_installer.cpp` | Interface `AppInstaller` and the one for this system |
+| `src/update/app_installer.*`, `create_installer.cpp` | Interface `AppInstaller`, the check of file and lock right before the system gets the file, and the installer for this system |
 | `src/update/appimage_installer.*`, `mac_installer.*`, `installer_start.*`, `android_installer.*` | Linux, macOS, Windows and Android. `PageOnly` for the iPhone |
+| `src/update/android_install_call.h` | Class, method, JNI signature and answers of `AppInstall.java`, which `tst_android_install_call` compares with the Java file |
 | `src/update/replace_and_restart.*`, `update_start.*` | Replaces the running version, starts the new one and puts the old one back if it does not report its start |
-| `src/update/copied_package.*` | Copies a file and checks the copy, in a thread of its own |
+| `src/update/copied_package.*` | Copies a file and checks the copy, or checks a file once more, in a thread of its own |
 | `src/analysis/engine_provider.h` | Where the engines come from and what they may use, replaced by the tests |
 | `src/analysis/engine_result.*` | Converts between the types of `core/` and `engine/` |
 | `src/analysis/engine_error_text.*` | Explains errors of the engine in German |
@@ -516,7 +517,7 @@ After a loss, `invitationReady` comes again with a new text. It is only needed i
 | `app/friend/tst_friend_saving.cpp` | The question before the first room, one file for every end of a game, crashes in between, failures, and every question before an unsaved game would be lost |
 | `app/friend/tst_friend_connection.cpp` | The texts and the direct connection as the app uses them: a whole game over real WebRTC on 127.0.0.1, wrong and expired texts, no network, no way, coming back |
 | `app/friend/tst_friend_view.cpp` | Every page in every window size with normal, large and wide text, keyboard, settings of the connection |
-| `app/friend/tst_presentation.cpp` | Presentation between two real windows: after a game and of a loaded game, roles, hand over, take over, looking around, drawings, shared analysis, background, interruptions, refusals during a game, the bar in all views and window sizes, rematch, unsaved and other games, a flood of views, absence of the friend |
+| `app/friend/tst_presentation.cpp` | Presentation between two real windows: after a game and of a loaded game, roles, hand over, take over, looking around, drawings, shared analysis, background, interruptions, refusals during a game, the bar in all views and window sizes, rematch, unsaved and other games, a flood of views, absence of the friend, no update of the app during a presentation, also one that begins during the installation |
 | `app/friend/tst_friend_text.cpp` | A sentence for every problem and every end that `room/` and `connections/` can report |
 | `app/tst_edges.cpp` | Phones: nothing to read or touch lies below the camera or the bars of the system, colors reach the edges |
 | `app/tst_layout.cpp` | Arrangement in all important window sizes, large text, rotation, safe areas |
@@ -533,9 +534,10 @@ After a loss, `invitationReady` comes again with a new text. It is only needed i
 | `app/coach/tst_coach_view.cpp` | Coach, arrow, next key move and small board in the real window: every state and class, special moves, turned board, mouse, touch, keyboard, changing lines, new game, lock, every arrangement, large text back to normal without a layout that arranges itself again |
 | `app/coach/tst_coach_phone.cpp` | Upright phones with the areas that the system covers: lines of text, everything within reach of a finger, controls that stay in place, showing a tab instead of the board and back, large text, rows of the players |
 | `app/update/tst_app_release.cpp`, `tst_daily_check.cpp` | Comparison of versions, drafts and pre-releases, the file for each system, daily search with a clock of the test |
-| `app/update/tst_app_updater.cpp` | Search and download from local servers: wrong checksum and `digest`, missing `SHA256SUMS`, missing, invalid and foreign signatures, no compiled key, abort, offline, no space, no right to write, limits, foreign redirects |
-| `app/update/tst_appimage_installer.cpp`, `tst_mac_installer.cpp` | Replacement with shell scripts as versions and as `hdiutil` and `ditto`, return of the old version |
-| `app/update/tst_app_updates.cpp`, `tst_update_page.cpp` | In the real window: no request without an answer, once a day, notice, nothing without a click or a signature, block during a game against a friend, unsaved games, the whole flow by click and by tap, every size |
+| `app/update/tst_app_updater.cpp` | Search and download from local servers: wrong checksum and `digest`, missing `SHA256SUMS`, missing, invalid and foreign signatures, unsigned releases not offered, no compiled key, abort, offline, no space, no right to write, limits, foreign redirects, two windows with one folder |
+| `app/update/tst_appimage_installer.cpp`, `tst_mac_installer.cpp`, `tst_installer_start.cpp` | Replacement with shell scripts as versions and as `hdiutil` and `ditto`, return of the old version, a version that answers too late, the lock during each step, files changed after the check, space beside the AppImage, the variables of another AppImage |
+| `app/update/tst_android_install_call.cpp` | JNI signature and answers of `AppInstall.java` |
+| `app/update/tst_app_updates.cpp`, `tst_update_page.cpp` | In the real window: no request without an answer, once a day, notice, nothing without a click or a signature, block during a game against a friend, also one that begins during the installation, no search while a version waits, always an answer to `install()`, unsaved games, the whole flow by click and by tap, every size |
 | `app/stockfish/tst_stockfish_versions.cpp` | Versions of Stockfish in the real window: question about the daily search, installation, every message, choice, removal, fallback to the bundled version, lock, every window size |
 | `core/rules/` | Move generation against published perft results, special moves, ends of the game |
 | `core/evaluation/` | Limits of every class, mates, sacrifices and counterexamples from historical games (`known_moves.h`), openings, accuracy against the tests of Lichess |
@@ -556,7 +558,7 @@ C++ tests use Qt Test and run through CTest. The window test needs no screen, be
 | `engine/update/tst_archive.cpp` | Both formats with malicious paths, links, wrong sizes, damaged and random contents |
 | `releases/tst_http_transfer.cpp` | Only encrypted connections to known servers, untrusted certificates. Creates a certificate with the program `openssl`, otherwise that part is skipped |
 | `releases/tst_github_release.cpp`, `releases/tst_checksum_list.cpp` | Lists of releases with unclear entries, `digest`, every form of `SHA256SUMS` that is refused |
-| `releases/tst_release_signature.cpp` | Right, changed and damaged signatures, other keys and curves. The keys are made during the test, with Mbed TLS (`signing_keys.h`) and with `scripts/release-key.sh` and `openssl`, otherwise that part is skipped |
+| `releases/tst_release_signature.cpp` | Right, changed and damaged signatures, other keys and curves. The keys are made during the test, with Mbed TLS (`signing_keys.h`) and with `scripts/release-key.sh` and `openssl`, otherwise that part is skipped. The script refuses folders in any git repository. `scripts/sign-release.sh` with a fake `gh`: signs only after a yes, never changed or unlisted files, never a commit outside of main |
 | `engine/update/tst_engine_updater.cpp` | Installation from a local server: redirects, checksums, interruptions, a disk that does not answer, no space, failing trials, links, several windows, cleaning up |
 | `sources/input/` | All forms of input, PGN and FEN, running games |
 | `sources/chesscom/` | Answers of Chess.com, cache, retries, redirects and limits |
@@ -618,7 +620,7 @@ tests/scripts/next-version-test.sh
 |---|---|---|
 | `scripts/check.sh` | Checks the scripts, builds the app and runs all tests | before every push |
 | `scripts/release-key.sh <folder>` | Creates the key pair for the signatures of releases in a folder outside the repository | once, see [building.md](building.md#signing-a-release) |
-| `scripts/sign-release.sh <tag> <private key>` | Signs `SHA256SUMS` of a published release and uploads `SHA256SUMS.sig` | after every release |
+| `scripts/sign-release.sh <tag> <private key>` | Loads every file of a published release, compares it with `SHA256SUMS`, checks that the commit of the tag is on `origin/main`, shows all of it, asks, signs `SHA256SUMS` and uploads `SHA256SUMS.sig` | after every release |
 | `scripts/third_party_licenses.py <Qt version>` | Collects third-party license texts into `licenses/third-party.txt` and `licenses/third-party-android.txt` | after changing the version of Qt, Stockfish or libdatachannel or the modules in use |
 | `scripts/raster_icons.py` | Generates the platform icons in `packaging/` from `assets/icons/app.svg`, needs `rsvg-convert` and `magick` | after changing the icon |
 | `.github/scripts/next-version.sh` | Prints the next version, empty if there is nothing to release | – |

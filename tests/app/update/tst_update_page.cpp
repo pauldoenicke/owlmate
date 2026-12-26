@@ -183,7 +183,9 @@ void TestUpdatePage::phoneKeepsTheGames()
 void TestUpdatePage::refusalLeadsToThePage()
 {
     github_ = std::make_unique<FakeAppGitHub>();
-    github_->add({.version = "0.2.0", .withSignature = false});
+    // Signed with another key
+    const SigningKey other;
+    github_->add({.version = "0.2.0", .signer = &other});
     start({393, 852}, true);
     openPage();
     use("OwlMate 0.2.0 laden …");

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Creates the key pair that releases are signed with: ECDSA on the curve P-256. The private key never belongs into the
-# repository or into GitHub, so the folder has to be outside of the repository. Prints the path of the public key,
+# Creates the key pair that releases are signed with: ECDSA on the curve P-256. The private key never belongs into a
+# repository or into GitHub, so the folder has to be outside of every git repository. Prints the path of the public key,
 # which goes to packaging/release-signing-key.pub. See docs/building.md.
 #   scripts/release-key.sh <folder>
 set -euo pipefail
@@ -12,9 +12,13 @@ if [[ $# -ne 1 || -z $1 ]]; then
 fi
 
 repository=$(cd "$(dirname "$0")/.." && pwd -P)
-# inside <path>: whether the path lies in the repository, also through links
+# inside <existing folder>: whether it lies in this repository, also through links, or in any other work tree of git,
+# for example a second clone, from which a key could be committed by mistake as well
 inside() {
-  [[ $1 == "$repository" || $1 == "$repository"/* ]]
+  [[ $1 == "$repository" || $1 == "$repository"/* ]] && return 0
+  [[ $(git -C "$1" rev-parse --is-inside-work-tree 2> /dev/null) == true ]] && return 0
+  # A folder in .git itself is not part of the work tree, but no place for a key either.
+  [[ -n $(git -C "$1" rev-parse --git-dir 2> /dev/null) ]]
 }
 # The folder may not exist yet. Then the nearest one that does decides, before anything is created.
 existing=$1
@@ -22,13 +26,13 @@ while [[ ! -d $existing ]]; do
   existing=$(dirname -- "$existing")
 done
 if inside "$(cd -- "$existing" && pwd -P)"; then
-  echo "Refused: $1 is inside the repository. The private key must stay outside of it." >&2
+  echo "Refused: $1 is inside a git repository. The private key must stay outside of every repository." >&2
   exit 1
 fi
 mkdir -p -- "$1"
 folder=$(cd -- "$1" && pwd -P)
 if inside "$folder"; then
-  echo "Refused: $folder is inside the repository. The private key must stay outside of it." >&2
+  echo "Refused: $folder is inside a git repository. The private key must stay outside of every repository." >&2
   exit 1
 fi
 

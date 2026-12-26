@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "fake_programs.h"
+#include "update/app_update_settings.h"
 #include "update/appimage_installer.h"
 #include "update/replace_and_restart.h"
 #include "update/update_start.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -27,6 +29,10 @@ private slots:
     void comesBackIfTheNewVersionDoesNotAnswer();
     void refusesADifferentFile();
     void confirmsTheStartOnce();
+    void acceptsOnlyItsOwnAppImage();
+    void endsAVersionThatAnswersTooLate();
+    void staysDuringAGameAgainstAFriend();
+    void needsSpaceBesideTheAppImage();
 
 private:
     InstallResult install(AppImageInstaller &installer, const QByteArray &content);
@@ -177,6 +183,89 @@ void TestAppImageInstaller::confirmsTheStartOnce()
     QCOMPARE(FakePrograms::read(log_), "keep");
     // Without the variable nothing happens.
     confirmUpdatedStart();
+}
+
+void TestAppImageInstaller::acceptsOnlyItsOwnAppImage()
+{
+    // Programs started by another AppImage, such as an editor, inherit its variables. Its file is not this app.
+    const QString appDir = QFileInfo(QCoreApplication::applicationFilePath()).absolutePath();
+    const auto support = [] {
+        const std::unique_ptr<AppInstaller> installer(createAppInstaller(nullptr));
+        return installer->support();
+    };
+    qputenv("APPIMAGE", appImage_.toUtf8());
+    qunsetenv("APPDIR");
+    QCOMPARE(support().way, InstallWay::Manual);
+    QCOMPARE(support().reason, ManualReason::NotPackaged);
+    qputenv("APPDIR", folder_->filePath("Programme").toUtf8());
+    QCOMPARE(support().reason, ManualReason::NotPackaged);
+    // A folder that only begins like the one of the program
+    qputenv("APPDIR", (appDir.chopped(1)).toUtf8());
+    QCOMPARE(support().reason, ManualReason::NotPackaged);
+    // As the runtime of this AppImage sets them
+    qputenv("APPDIR", appDir.toUtf8());
+    QCOMPARE(support().way, InstallWay::Replace);
+    QCOMPARE(support().place, appImage_);
+    qunsetenv("APPIMAGE");
+    qunsetenv("APPDIR");
+    QCOMPARE(support().reason, ManualReason::NotPackaged);
+}
+
+void TestAppImageInstaller::endsAVersionThatAnswersTooLate()
+{
+    const QByteArray old = FakePrograms::read(appImage_);
+    const QString late = folder_->filePath("late.log");
+    AppImageInstaller installer(appImage_, folder_->filePath("markers"), 1s);
+    const InstallResult result = install(installer, "#!/bin/sh\nsleep 3\necho late > '" + late.toUtf8() + "'\n");
+    QCOMPARE(result.kind, InstallResult::Kind::Failed);
+    QCOMPARE(result.error.code, UpdateError::Code::StartFailed);
+    QCOMPARE(FakePrograms::read(appImage_), old);
+    // Not running beside the old one
+    QTest::qWait(4000);
+    QVERIFY(!QFile::exists(late));
+}
+
+void TestAppImageInstaller::staysDuringAGameAgainstAFriend()
+{
+    const QByteArray old = FakePrograms::read(appImage_);
+    AppImageInstaller installer(appImage_, folder_->filePath("markers"), 10s);
+    // Begun while the copy was made
+    installer.setLockCheck([] { return true; });
+    InstallResult result = install(installer, FakePrograms::startingVersion(log_));
+    QCOMPARE(result.kind, InstallResult::Kind::Failed);
+    QCOMPARE(result.error.code, UpdateError::Code::Locked);
+    QCOMPARE(FakePrograms::read(appImage_), old);
+    QVERIFY(!QFile::exists(log_));
+    QCOMPARE(QDir(folder_->filePath("Programme")).entryList(QDir::Files | QDir::Hidden), QStringList{"OwlMate.AppImage"});
+
+    // Begun while the new version starts: that one is ended, and the old one comes back.
+    const QString late = folder_->filePath("late.log");
+    int asked = 0;
+    installer.setLockCheck([&asked] { return ++asked > 1; });
+    result = install(installer, "#!/bin/sh\nsleep 2\necho late > '" + late.toUtf8() + "'\n");
+    QCOMPARE(result.kind, InstallResult::Kind::Failed);
+    QCOMPARE(result.error.code, UpdateError::Code::Locked);
+    QCOMPARE(FakePrograms::read(appImage_), old);
+    QCOMPARE(QDir(folder_->filePath("Programme")).entryList(QDir::Files | QDir::Hidden), QStringList{"OwlMate.AppImage"});
+    QTest::qWait(3000);
+    QVERIFY(!QFile::exists(late));
+}
+
+void TestAppImageInstaller::needsSpaceBesideTheAppImage()
+{
+    // The download had enough, but the folder of the AppImage is on a fuller disk.
+    const QByteArray old = FakePrograms::read(appImage_);
+    QStringList asked;
+    AppImageInstaller installer(appImage_, folder_->filePath("markers"), 5s, nullptr, [&asked](const QString &folder) {
+        asked.append(folder);
+        return qint64(10);
+    });
+    const InstallResult result = install(installer, FakePrograms::startingVersion(log_));
+    QCOMPARE(result.kind, InstallResult::Kind::Failed);
+    QCOMPARE(result.error.code, UpdateError::Code::NoSpace);
+    QCOMPARE(asked, QStringList{folder_->filePath("Programme")});
+    QCOMPARE(FakePrograms::read(appImage_), old);
+    QVERIFY(!QFile::exists(AppImageInstaller::preparedPath(appImage_)));
 }
 
 QTEST_GUILESS_MAIN(TestAppImageInstaller)

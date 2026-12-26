@@ -137,6 +137,7 @@ if(APP_UPDATES)
     qml/update/UpdateNotice.qml
   )
   list(APPEND update_sources
+    src/update/app_installer.cpp
     src/update/app_installer.h
     src/update/app_release.cpp
     src/update/app_release.h
@@ -169,7 +170,7 @@ if(APP_UPDATES)
     src/update/update_start.h
   )
   if(ANDROID)
-    list(APPEND update_sources src/update/android_installer.cpp src/update/android_installer.h)
+    list(APPEND update_sources src/update/android_install_call.h src/update/android_installer.cpp src/update/android_installer.h)
   endif()
 endif()
 if(ANDROID)

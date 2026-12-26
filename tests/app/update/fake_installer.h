@@ -25,6 +25,9 @@ public:
             QMetaObject::invokeMethod(this, [this] { emit finished(result); }, Qt::QueuedConnection);
     }
 
+    // What the real installers ask right before they replace anything
+    bool lockedNow() const { return isLocked(); }
+
     InstallSupport support_;
     InstallResult result{InstallResult::Kind::Quit};
     bool answers = true; // otherwise the test emits finished() itself

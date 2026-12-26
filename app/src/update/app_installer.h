@@ -3,8 +3,11 @@
 
 #include "releases/update_error.h"
 
+#include <QByteArray>
 #include <QObject>
 #include <QString>
+
+#include <functional>
 
 // How this system gets a new version of the app
 enum class InstallWay {
@@ -53,9 +56,21 @@ public:
     virtual InstallSupport support() const = 0;
     // Ends with finished() after returning. sha256: what the file must contain, for every copy that is made of it
     virtual void install(const QString &file, const QByteArray &sha256) = 0;
+    // Asked right before every step that cannot be taken back, for example while a game against a friend begins. As
+    // long as it says yes, nothing is started or replaced.
+    void setLockCheck(std::function<bool()> locked) { locked_ = std::move(locked); }
+
+protected:
+    bool isLocked() const { return locked_ && locked_(); }
+    // Checks the file once more and the lock, right before a program of the system gets the file, which happens long
+    // after the download was checked. Then runs start, otherwise ends with finished(Failed).
+    void startChecked(const QString &file, const QByteArray &sha256, std::function<void()> start);
 
 signals:
     void finished(const InstallResult &result);
+
+private:
+    std::function<bool()> locked_;
 };
 
 // The installer of this system

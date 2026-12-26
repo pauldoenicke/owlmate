@@ -51,19 +51,25 @@ InstallSupport MacInstaller::support() const
     return {InstallWay::Replace, ManualReason::None, bundle_};
 }
 
-void MacInstaller::install(const QString &file, const QByteArray &)
+void MacInstaller::install(const QString &file, const QByteArray &sha256)
 {
     file_ = file;
+    // The file was checked when it was loaded. Neither hdiutil nor the Finder get it, if it has changed since.
+    startChecked(file, sha256, [this] { attach(); });
+}
+
+void MacInstaller::attach()
+{
+    const QString file = file_;
     if (support().way != InstallWay::Replace) {
-        QMetaObject::invokeMethod(this, &MacInstaller::openInstead, Qt::QueuedConnection);
+        openInstead();
         return;
     }
     mountPoint_ = markerFolder_ + QStringLiteral("/mount-") + QUuid::createUuid().toString(QUuid::Id128).first(12);
     if (!QDir().mkpath(mountPoint_)) {
-        QMetaObject::invokeMethod(this, &MacInstaller::openInstead, Qt::QueuedConnection);
+        openInstead();
         return;
     }
-    // The checksum belongs to the .dmg, which macOS checks itself when attaching it.
     run(tools_.hdiutil, {QStringLiteral("attach"), QStringLiteral("-nobrowse"), QStringLiteral("-readonly"), QStringLiteral("-noautoopen"),
                          QStringLiteral("-mountpoint"), mountPoint_, file},
         [this](bool attached) {
@@ -84,7 +90,7 @@ void MacInstaller::install(const QString &file, const QByteArray &)
                     }
                     replacement_ = std::make_unique<ReplaceAndRestart>(ReplaceAndRestart::Plan{
                         bundle_, prepared, bundle_ + QStringLiteral("/Contents/MacOS/OwlMate"), markerFolder_,
-                        QProcessEnvironment::systemEnvironment(), startTimeout_});
+                        QProcessEnvironment::systemEnvironment(), startTimeout_, [this] { return isLocked(); }});
                     connect(replacement_.get(), &ReplaceAndRestart::finished, this, [this, prepared](const std::optional<UpdateError> &error) {
                         QDir(prepared).removeRecursively();
                         if (error)

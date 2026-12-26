@@ -83,7 +83,8 @@ ScrollPage {
     }
     AppButton {
         Layout.fillWidth: true
-        visible: !AppUpdates.busy && !AppUpdates.blocked
+        // A search would forget the loaded version.
+        visible: !AppUpdates.busy && !AppUpdates.blocked && !AppUpdates.readyToInstall
         text: qsTr("Jetzt suchen")
         onClicked: AppUpdates.check()
     }

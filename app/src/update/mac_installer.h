@@ -36,6 +36,7 @@ public:
     static QString runningBundle();
 
 private:
+    void attach();
     void run(const QString &program, const QStringList &arguments, std::function<void(bool done)> next);
     void detach(std::function<void()> next);
     void openInstead();

@@ -29,12 +29,15 @@ QString appFileName(const QString &version, const QString &end)
     return QStringLiteral("OwlMate-%1-%2").arg(version, end);
 }
 
-std::optional<AppRelease> newestAppRelease(const QList<GitHubRelease> &releases, const QString &running, const QString &fileEnd)
+std::optional<AppRelease> newestAppRelease(const QList<GitHubRelease> &releases, const QString &running, const QString &fileEnd,
+                                           bool signedOnly)
 {
     std::optional<AppRelease> newest;
     for (const GitHubRelease &release : releases) {
         const QString version = release.tag.startsWith(u'v') ? release.tag.sliced(1) : QString();
         if (!release.isFinal() || !isNewerAppVersion(version, running) || (newest && !isNewerAppVersion(version, newest->version)))
+            continue;
+        if (signedOnly && (!release.asset(kChecksumsName) || !release.asset(kSignatureName)))
             continue;
         newest = AppRelease{version, release.tag, release.notes};
         if (!fileEnd.isEmpty())

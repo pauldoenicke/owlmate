@@ -32,8 +32,10 @@ QString appFileEnd();
 QString appFileName(const QString &version, const QString &end);
 
 // The newest final release that is strictly newer than the running version. Drafts, previews and tags of another form
-// do not count. Empty if there is none.
-std::optional<AppRelease> newestAppRelease(const QList<GitHubRelease> &releases, const QString &running, const QString &fileEnd);
+// do not count. Empty if there is none. signedOnly: also releases without a signature do not count, because a
+// release is published before the maintainer signs it, and an app with a key could not install it until then.
+std::optional<AppRelease> newestAppRelease(const QList<GitHubRelease> &releases, const QString &running, const QString &fileEnd,
+                                           bool signedOnly = false);
 
 // Page of a release on GitHub
 QUrl appReleasePage(const QString &tag);
