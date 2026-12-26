@@ -305,60 +305,63 @@ void TestArchive::surprisesAreNoProblem()
 {
     const QString folder = folder_->path();
     QStringList foreign;
-    const bool ended = endsInTime([folder, &foreign] {
-        std::mt19937 random(12345); // the same numbers on every system
-        const auto next = [&random](qsizetype limit) { return static_cast<qsizetype>(random() % static_cast<quint32>(limit)); };
-        const auto change = [&](QByteArray &data) {
-            for (qsizetype left = 1 + next(4); left > 0 && !data.isEmpty(); --left) {
-                const qsizetype at = next(data.size());
-                switch (next(4)) {
-                case 0: data[at] = static_cast<char>(next(256)); break;
-                case 1: data.truncate(at); break;
-                case 2: data.remove(at, next(20)); break;
-                case 3: data.insert(at, data.sliced(next(data.size())).left(600)); break;
-                }
-            }
-        };
-        const QList<QByteArray> names{kProgram.name, kLicense.name, "stockfish/", "../x", "/x", "", "stockfish/../x", QByteArray(100, 'n')};
-        for (int round = 0; round < 4000; ++round) {
-            QList<ArchiveEntry> entries{{kProgram.name, QByteArray(3000, 'p')}, kLicense};
-            for (qsizetype left = next(4); left > 0; --left) {
-                ArchiveEntry extra{names[next(names.size())], QByteArray(next(2000), 'c'), "0125xgLK37"[next(10)], "target"};
-                if (extra.type == 'x' || extra.type == 'g') {
-                    extra.content = "18 path=stockfish\n12 key=text\n";
-                    change(extra.content);
-                } else if (extra.type == 'L') {
-                    extra.content = names[next(names.size())];
-                }
-                entries.insert(next(entries.size() + 1), extra);
-            }
-            QByteArray archive;
-            if (next(3) == 0) {
-                archive = zip(entries);
-                change(archive);
-            } else {
-                archive = tar(entries);
-                if (next(2) == 0) {
-                    change(archive);
-                    fixTarChecksums(archive); // Otherwise the reader would stop there.
-                }
-                archive = gzip(archive);
-                if (next(4) == 0)
-                    change(archive);
-            }
-            QBuffer buffer(&archive);
-            buffer.open(QIODevice::ReadOnly);
-            const std::atomic_bool cancelled = false;
-            extractFiles(buffer, {{kProgram.name, folder + "/program"}, {kLicense.name, folder + "/license"}}, {10'000, 200'000}, cancelled);
-            for (const QString &file : QDir(folder).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden)) {
-                if (file != "program" && file != "license")
-                    foreign << file;
-                QFile::remove(folder + '/' + file);
+    std::mt19937 random(12345); // the same numbers on every system
+    const auto next = [&random](qsizetype limit) { return static_cast<qsizetype>(random() % static_cast<quint32>(limit)); };
+    const auto change = [&](QByteArray &data) {
+        for (qsizetype left = 1 + next(4); left > 0 && !data.isEmpty(); --left) {
+            const qsizetype at = next(data.size());
+            switch (next(4)) {
+            case 0: data[at] = static_cast<char>(next(256)); break;
+            case 1: data.truncate(at); break;
+            case 2: data.remove(at, next(20)); break;
+            case 3: data.insert(at, data.sliced(next(data.size())).left(600)); break;
             }
         }
-    }, std::chrono::seconds(60));
-    if (!ended)
-        qFatal("An archive is read without end."); // The thread uses the variables of this function.
+    };
+    const QList<QByteArray> names{kProgram.name, kLicense.name, "stockfish/", "../x", "/x", "", "stockfish/../x", QByteArray(100, 'n')};
+    // In small parts, so that a slow disk does not look like an archive without end: every file is stored at once.
+    for (int part = 0; part < 40; ++part) {
+        const bool ended = endsInTime([&] {
+            for (int round = 0; round < 100; ++round) {
+                QList<ArchiveEntry> entries{{kProgram.name, QByteArray(3000, 'p')}, kLicense};
+                for (qsizetype left = next(4); left > 0; --left) {
+                    ArchiveEntry extra{names[next(names.size())], QByteArray(next(2000), 'c'), "0125xgLK37"[next(10)], "target"};
+                    if (extra.type == 'x' || extra.type == 'g') {
+                        extra.content = "18 path=stockfish\n12 key=text\n";
+                        change(extra.content);
+                    } else if (extra.type == 'L') {
+                        extra.content = names[next(names.size())];
+                    }
+                    entries.insert(next(entries.size() + 1), extra);
+                }
+                QByteArray archive;
+                if (next(3) == 0) {
+                    archive = zip(entries);
+                    change(archive);
+                } else {
+                    archive = tar(entries);
+                    if (next(2) == 0) {
+                        change(archive);
+                        fixTarChecksums(archive); // Otherwise the reader would stop there.
+                    }
+                    archive = gzip(archive);
+                    if (next(4) == 0)
+                        change(archive);
+                }
+                QBuffer buffer(&archive);
+                buffer.open(QIODevice::ReadOnly);
+                const std::atomic_bool cancelled = false;
+                extractFiles(buffer, {{kProgram.name, folder + "/program"}, {kLicense.name, folder + "/license"}}, {10'000, 200'000}, cancelled);
+                for (const QString &file : QDir(folder).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden)) {
+                    if (file != "program" && file != "license")
+                        foreign << file;
+                    QFile::remove(folder + '/' + file);
+                }
+            }
+        }, std::chrono::seconds(60));
+        if (!ended)
+            qFatal("An archive is read without end."); // The thread uses the variables of this function.
+    }
     QCOMPARE(foreign, QStringList());
 }
 
