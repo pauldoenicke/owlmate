@@ -21,6 +21,7 @@ private slots:
     void unsavedGamesAreAskedAbout();
     void phoneKeepsTheGames();
     void refusalLeadsToThePage();
+    void discardWorksByTouch();
     void everythingFits_data();
     void everythingFits();
 
@@ -196,6 +197,25 @@ void TestUpdatePage::refusalLeadsToThePage()
     QVERIFY(!app_->itemWithText("Installieren und neu starten"));
     QVERIFY(app_->itemWithText("Seite der Version öffnen"));
     QVERIFY(installer_->files.isEmpty());
+}
+
+void TestUpdatePage::discardWorksByTouch()
+{
+    start({393, 852}, true);
+    updates()->setChecksDaily(false);
+    openPage();
+    use("OwlMate 0.2.0 laden …");
+    use("Laden");
+    QTRY_COMPARE(updates()->state(), AppUpdates::Ready);
+    QVERIFY(!app_->itemWithText("Jetzt suchen") || !app_->itemWithText("Jetzt suchen")->isVisible());
+    // A newer version came out while this one waited.
+    github_->add({.version = "0.3.0"});
+    use("Download verwerfen");
+    QCOMPARE(updates()->state(), AppUpdates::Idle);
+    QVERIFY(installer_->files.isEmpty());
+    use("Jetzt suchen");
+    QTRY_COMPARE(updates()->offered(), "0.3.0");
+    use("OwlMate 0.3.0 laden …");
 }
 
 void TestUpdatePage::everythingFits_data()

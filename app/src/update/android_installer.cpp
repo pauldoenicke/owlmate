@@ -12,7 +12,8 @@ void AndroidInstaller::install(const QString &file, const QByteArray &sha256)
         const QJniObject activity = QNativeInterface::QAndroidApplication::context();
         QJniEnvironment environment;
         jint answer = static_cast<jint>(AndroidInstallAnswer::Failed);
-        if (activity.isValid()) {
+        // install() needs an Activity, for example not a Service.
+        if (activity.isValid() && QNativeInterface::QAndroidApplication::isActivityContext()) {
             answer = QJniObject::callStaticMethod<jint>(kAppInstallClass, kAppInstallMethod, kAppInstallSignature, activity.object(),
                                                         QJniObject::fromString(file).object<jstring>());
         }

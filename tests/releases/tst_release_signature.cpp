@@ -10,6 +10,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <optional>
+
 // Signatures of the checksums of a release, as the maintainer makes them with scripts/sign-release.sh
 class TestReleaseSignature : public QObject
 {
@@ -165,13 +167,33 @@ void TestReleaseSignature::signsOnlyWhatWasChecked()
     const QString openssl = QStandardPaths::findExecutable("openssl");
     if (git.isEmpty() || openssl.isEmpty() || QStandardPaths::findExecutable("bash").isEmpty())
         QSKIP("Needs the programs git, openssl and bash");
-    QProcess head;
-    head.start(git, {"-C", SOURCE_FOLDER, "rev-parse", "HEAD"});
-    if (!head.waitForFinished(30'000) || head.exitCode() != 0)
-        QSKIP("The sources are not a clone of git");
-    const QByteArray commit = head.readAllStandardOutput().trimmed();
-
     const QTemporaryDir folder;
+    // A repository on GitHub, as a local one, and the clone of the maintainer. Two commits on main, the tag on the
+    // second one.
+    const auto runGit = [&](const QStringList &arguments) {
+        QProcess process;
+        process.start(git, QStringList{"-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "init.defaultBranch=main", "-c",
+                                       "commit.gpgsign=false", "-c", "tag.gpgsign=false"}
+                               + arguments);
+        return process.waitForFinished(30'000) && process.exitCode() == 0 ? std::optional(process.readAllStandardOutput().trimmed())
+                                                                          : std::nullopt;
+    };
+    const QString origin = folder.filePath("origin.git");
+    const QString maker = folder.filePath("maker");
+    const QString clone = folder.filePath("clone");
+    QVERIFY(runGit({"init", "-q", "--bare", origin}));
+    QVERIFY(runGit({"init", "-q", maker}));
+    QVERIFY(runGit({"-C", maker, "commit", "-q", "--allow-empty", "-m", "first"}));
+    const QByteArray parent = runGit({"-C", maker, "rev-parse", "HEAD"}).value_or(QByteArray());
+    QVERIFY(runGit({"-C", maker, "commit", "-q", "--allow-empty", "-m", "Release 0.2.0"}));
+    QVERIFY(runGit({"-C", maker, "tag", "v0.2.0"}));
+    QVERIFY(runGit({"-C", maker, "push", "-q", origin, "main", "v0.2.0"}));
+    const QByteArray commit = runGit({"-C", maker, "rev-parse", "v0.2.0^{commit}"}).value_or(QByteArray());
+    QCOMPARE(commit.size(), 40);
+    QVERIFY(runGit({"clone", "-q", origin, clone}));
+    QVERIFY(runGit({"-C", clone, "tag", "-d", "v0.2.0"})); // fetched by the script
+    const QString work = folder.filePath("work");
+    QVERIFY(QDir().mkpath(work));
     QProcess keys;
     keys.start(QStringLiteral(RELEASE_KEY_SCRIPT), {folder.filePath("keys")});
     QVERIFY(keys.waitForFinished(30'000));
@@ -184,7 +206,7 @@ void TestReleaseSignature::signsOnlyWhatWasChecked()
     gh.write("#!/bin/sh\n"
              "case \"$1 $2\" in\n"
              "'release download') while [ $# -gt 0 ]; do [ \"$1\" = --dir ] && dir=$2; shift; done\n"
-             "  cp \"$FAKE_RELEASE\"/* \"$dir\"/ ;;\n"
+             "  cp -R \"$FAKE_RELEASE\"/. \"$dir\"/ ;;\n"
              "'release upload') cp \"$4\" \"$FAKE_UPLOADED\" ;;\n"
              "api*) echo \"$FAKE_COMMIT\" ;;\n"
              "*) exit 1 ;;\n"
@@ -219,7 +241,8 @@ void TestReleaseSignature::signsOnlyWhatWasChecked()
         environment.insert("FAKE_UPLOADED", uploaded);
         environment.insert("FAKE_COMMIT", QString::fromLatin1(tagCommit));
         environment.insert("OWLMATE_PUBLIC_KEY", publicPath);
-        environment.insert("OWLMATE_MAIN_REF", "HEAD");
+        environment.insert("OWLMATE_CLONE", clone);
+        environment.insert("OWLMATE_WORK_DIR", work);
         script.setProcessEnvironment(environment);
         script.setProcessChannelMode(QProcess::MergedChannels);
         script.start(QStringLiteral(SOURCE_FOLDER "/scripts/sign-release.sh"), {"v0.2.0", privatePath});
@@ -260,11 +283,35 @@ void TestReleaseSignature::signsOnlyWhatWasChecked()
     run = sign("y\n", commit);
     QVERIFY2(run.exitCode != 0, run.output.constData());
     QVERIFY(!QFile::exists(uploaded));
-    // A tag of a commit that is not on main
+    // Names are compared as they are: the dot of this one would match the dash of the listed one in a pattern.
     QVERIFY(publish("new version\n"));
+    QVERIFY(writeFile(release + "/OwlMate.0.2.0-linux-x86_64.AppImage", "extra"));
+    run = sign("y\n", commit);
+    QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY(!QFile::exists(uploaded));
+    // Hidden files count as well.
+    QVERIFY(publish("new version\n"));
+    QVERIFY(writeFile(release + "/.hidden", "extra"));
+    run = sign("y\n", commit);
+    QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY(!QFile::exists(uploaded));
+    // GitHub names another commit than git, even one on main
+    QVERIFY(publish("new version\n"));
+    run = sign("y\n", parent);
+    QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY(!QFile::exists(uploaded));
+    // A commit that nobody knows
     run = sign("y\n", QByteArray(40, '0'));
     QVERIFY2(run.exitCode != 0, run.output.constData());
     QVERIFY(!QFile::exists(uploaded));
+    // The tag was moved on GitHub after this clone had fetched it.
+    QVERIFY(runGit({"-C", maker, "tag", "-f", "v0.2.0", QString::fromLatin1(parent)}));
+    QVERIFY(runGit({"-C", maker, "push", "-q", "-f", origin, "v0.2.0"}));
+    run = sign("y\n", parent);
+    QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY(!QFile::exists(uploaded));
+    // The work folder, on a disk of choice, is empty again.
+    QCOMPARE(QDir(work).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), QStringList());
 }
 
 QTEST_GUILESS_MAIN(TestReleaseSignature)

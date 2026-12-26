@@ -114,8 +114,12 @@ void ReplaceAndRestart::look()
     if (QFileInfo::exists(marker_)) {
         poll_.stop();
         pid_ = 0;
+        // If a game or a presentation has just begun, this version goes on and may still need its files, as an
+        // OwlMate.app does. The next installation removes what is left.
+        const bool staying = isLocked();
         QFile::remove(marker_);
-        removeEntry(oldPath(plan_.target));
+        if (!staying)
+            removeEntry(oldPath(plan_.target));
         emit finished(std::nullopt);
     } else if (isLocked()) {
         // A game against a friend or a presentation has begun in the meantime. It goes on in this version.

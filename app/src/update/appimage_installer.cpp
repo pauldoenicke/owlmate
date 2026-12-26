@@ -42,9 +42,10 @@ QString AppImageInstaller::runningAppImage(const QString &appImage, const QStrin
 {
     if (appImage.isEmpty() || appDir.isEmpty() || program.isEmpty())
         return {};
-    const QString mounted = QDir::cleanPath(QFileInfo(appDir).absoluteFilePath());
-    const QString running = QDir::cleanPath(QFileInfo(program).absoluteFilePath());
-    return running.startsWith(mounted + u'/') ? appImage : QString();
+    // Also through links, in either of them
+    const QString mounted = QFileInfo(appDir).canonicalFilePath();
+    const QString running = QFileInfo(program).canonicalFilePath();
+    return !mounted.isEmpty() && !running.isEmpty() && running.startsWith(mounted + u'/') ? appImage : QString();
 }
 
 InstallSupport AppImageInstaller::support() const
@@ -75,7 +76,9 @@ void AppImageInstaller::install(const QString &file, const QByteArray &sha256)
     const QString prepared = preparedPath(target);
     // The copy goes beside the old one, which may be on another disk than the download.
     const qint64 needed = QFileInfo(file).size();
-    if (freeBytes_(QFileInfo(target).absolutePath()) < needed) {
+    const qint64 free = freeBytes_(QFileInfo(target).absolutePath());
+    // Below zero the system does not tell, and copyChecked() still reports a full disk.
+    if (free >= 0 && free < needed) {
         QMetaObject::invokeMethod(this, [this, needed] {
             emit finished({InstallResult::Kind::Failed, {UpdateError::Code::NoSpace, QStringLiteral("%1 bytes needed beside the AppImage").arg(needed)}});
         }, Qt::QueuedConnection);

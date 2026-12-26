@@ -4,8 +4,11 @@
 # installs a new version only if this signature fits the key in packaging/release-signing-key.pub. See docs/building.md.
 #   scripts/sign-release.sh <tag> <private key>
 # A signature vouches for every file in the release, so the script first shows what it would sign: the checksums, the
-# tag and its commit. It loads every listed file and compares it with its checksum, checks that the commit is part of
-# origin/main as this clone knows it, and asks before it signs.
+# tag and its commit. It loads every file and compares it with its checksum, checks that GitHub and this clone agree
+# on the commit of the tag and that it is part of origin/main, and asks before it signs. The packages are large, so
+# OWLMATE_WORK_DIR may name a folder on a disk with enough space. The default is a temporary folder in ${TMPDIR:-/tmp}.
+# What it cannot notice: files and SHA256SUMS that somebody replaced together on GitHub before this runs, see
+# docs/building.md.
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
@@ -18,6 +21,8 @@ repository=${OWLMATE_REPOSITORY:-pauldoenicke/owlmate}
 source_folder=$(cd "$(dirname "$0")/.." && pwd -P)
 public=${OWLMATE_PUBLIC_KEY:-$source_folder/packaging/release-signing-key.pub}
 main=${OWLMATE_MAIN_REF:-origin/main}
+# The clone that knows the commits, this one unless the tests say otherwise
+clone=${OWLMATE_CLONE:-$source_folder}
 
 if [[ ! -f $key ]]; then
   echo "The private key $key does not exist." >&2
@@ -28,7 +33,7 @@ if [[ ! -f $public ]]; then
   exit 1
 fi
 
-work=$(mktemp -d)
+work=$(mktemp -d "${OWLMATE_WORK_DIR:-${TMPDIR:-/tmp}}/owlmate-sign.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/assets"
 
@@ -53,21 +58,29 @@ if ! (cd "$work/assets" && "${check[@]}" SHA256SUMS); then
   echo "The files of $tag do not fit SHA256SUMS. Nothing was signed." >&2
   exit 1
 fi
-# Files that SHA256SUMS does not list would not be covered by the signature.
+# Files that SHA256SUMS does not list would not be covered by the signature. Names are compared as they are, hidden
+# ones included.
+shopt -s dotglob nullglob
 for file in "$work/assets"/*; do
   name=$(basename -- "$file")
-  if [[ $name != SHA256SUMS && $name != SHA256SUMS.sig ]] && ! grep -q "  $name\$" "$sums"; then
+  if [[ $name != SHA256SUMS && $name != SHA256SUMS.sig ]] && ! grep -qxF -- "$name" < <(cut -c67- "$sums"); then
     echo "$name is part of the release, but not of SHA256SUMS. Nothing was signed." >&2
     exit 1
   fi
 done
 
 commit=$(gh api "repos/$repository/commits/$tag" --jq .sha)
-if ! git -C "$source_folder" cat-file -e "$commit^{commit}" 2> /dev/null; then
-  echo "The commit $commit of $tag is unknown here. Run git fetch first. Nothing was signed." >&2
+# The tag as git knows it. A tag that exists here with another commit is not replaced.
+if ! git -C "$clone" fetch --quiet origin "refs/tags/$tag:refs/tags/$tag"; then
+  echo "The tag $tag could not be fetched, or it differs from the one in this clone. Nothing was signed." >&2
   exit 1
 fi
-if ! git -C "$source_folder" merge-base --is-ancestor "$commit" "$main"; then
+local_commit=$(git -C "$clone" rev-parse --verify --quiet "refs/tags/$tag^{commit}" || true)
+if [[ -z $local_commit || $local_commit != "$commit" ]]; then
+  echo "GitHub names the commit $commit for $tag, git names ${local_commit:-none}. Nothing was signed." >&2
+  exit 1
+fi
+if ! git -C "$clone" merge-base --is-ancestor "$commit" "$main"; then
   echo "The commit $commit of $tag is not part of $main. Nothing was signed." >&2
   exit 1
 fi
@@ -75,8 +88,8 @@ fi
 echo
 echo "Release:  $repository $tag"
 echo "Commit:   $commit"
-echo "          $(git -C "$source_folder" log -1 --format='%s' "$commit")"
-echo "$main: $(git -C "$source_folder" rev-parse "$main")"
+echo "          $(git -C "$clone" log -1 --format='%s' "$commit")"
+echo "$main: $(git -C "$clone" rev-parse "$main")"
 echo "SHA256SUMS, all files checked:"
 cat "$sums"
 echo

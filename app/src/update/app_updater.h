@@ -36,6 +36,8 @@ public:
     void download(const AppRelease &release);
     // What has been loaded stays, so that the next download continues.
     void cancel();
+    // Deletes the checked file while Ready, and gives the folder free for other windows.
+    void forget();
 
     // The checked file, only while Ready
     QString file() const { return state_ == State::Ready ? finalPath() : QString(); }
@@ -56,6 +58,7 @@ private:
     struct Hashing;
 
     void setState(State state);
+    bool takeFolder();
     void fetch(Step step, const QUrl &url, qint64 maxBytes);
     void received();
     void checkSignature();

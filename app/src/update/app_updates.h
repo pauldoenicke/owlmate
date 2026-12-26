@@ -41,6 +41,8 @@ class AppUpdates : public QObject
     Q_PROPERTY(QString manualText READ manualText NOTIFY changed FINAL)
     // The checked file is there, and nothing has been done with it yet.
     Q_PROPERTY(bool readyToInstall READ isReadyToInstall NOTIFY changed FINAL)
+    // A loaded version waits and can be deleted.
+    Q_PROPERTY(bool canDiscard READ canDiscard NOTIFY changed FINAL)
     // for the button that installs
     Q_PROPERTY(QString installText READ installText NOTIFY changed FINAL)
     // What an interrupted download has left behind, empty if nothing
@@ -86,6 +88,7 @@ public:
     QString manualText() const;
     QString installText() const;
     bool isReadyToInstall() const;
+    bool canDiscard() const;
     QString downloadedSize() const;
     QString text() const;
     double progress() const;
@@ -102,6 +105,8 @@ public:
     // Only after the user has decided about every unsaved game. Ends with installEnded().
     Q_INVOKABLE void install();
     Q_INVOKABLE void dismissNotice();
+    // Deletes the loaded version that waits, for example to look for a newer one.
+    Q_INVOKABLE void discard();
     // Looks for a new version if the user wants that and the last time was more than a day ago.
     void checkIfDue();
 

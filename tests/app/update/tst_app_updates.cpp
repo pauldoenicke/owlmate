@@ -5,6 +5,7 @@
 #include "fake_installer.h"
 #include "update/app_updates.h"
 
+#include <QDir>
 #include <QSignalSpy>
 
 // What the app does with new versions of itself, as the window shows it: when it asks GitHub, what it offers, and
@@ -30,6 +31,8 @@ private slots:
     void doesNotQuitWhenAGameBeginsDuringTheInstallation();
     void searchesNotWhileADownloadWaits();
     void alwaysEndsTheInstallation();
+    void searchesNotAfterTheInstallation();
+    void discardsTheDownload();
 
 private:
     AppUpdates *updates() { return app_->singleton<AppUpdates>("AppUpdates"); }
@@ -369,6 +372,48 @@ void TestAppUpdates::alwaysEndsTheInstallation()
     updates()->install();
     QCOMPARE(ended.size(), 1);
     QCOMPARE(ended.first().first(), false);
+}
+
+void TestAppUpdates::searchesNotAfterTheInstallation()
+{
+    // The new version runs in its own window, and this one stays for the game. A search would offer that version.
+    github_->add({.version = "0.2.0"});
+    FakeInstaller *installer = connect();
+    installer->answers = false;
+    searchAndLoad();
+    updates()->install();
+    analysis()->setLocked(true);
+    emit installer->finished({InstallResult::Kind::Quit});
+    analysis()->setLocked(false);
+    QCOMPARE(updates()->state(), AppUpdates::Installed);
+    const int searches = github_->searches();
+    updates()->check();
+    QTest::qWait(50);
+    QCOMPARE(github_->searches(), searches);
+    QCOMPARE(updates()->state(), AppUpdates::Installed);
+    QVERIFY(!updates()->canDiscard());
+}
+
+void TestAppUpdates::discardsTheDownload()
+{
+    github_->add({.version = "0.2.0"});
+    connect();
+    searchAndLoad();
+    QVERIFY(updates()->canDiscard());
+    const QDir folder(folder_->filePath("app-update"));
+    QCOMPARE(folder.entryList(QDir::Files).size(), 1);
+    updates()->discard();
+    QCOMPARE(updates()->state(), AppUpdates::Idle);
+    QVERIFY(!updates()->isReadyToInstall());
+    QVERIFY(!updates()->canDiscard());
+    QCOMPARE(folder.entryList(QDir::Files), QStringList());
+    // A newer release can be found and loaded again.
+    github_->add({.version = "0.3.0"});
+    updates()->check();
+    QTRY_COMPARE(updates()->offered(), "0.3.0");
+    updates()->download();
+    QTRY_COMPARE(updates()->state(), AppUpdates::Ready);
+    QVERIFY(updates()->isReadyToInstall());
 }
 
 int main(int argc, char **argv)

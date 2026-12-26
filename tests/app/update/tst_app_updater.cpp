@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "fake_app_github.h"
+#include "update/app_update_error_text.h"
 #include "update/app_updater.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QSignalSpy>
+#include <QSysInfo>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -39,6 +42,7 @@ private slots:
     void canBeCancelledDuringTheDownload();
     void offersOnlySignedReleases();
     void keepsTheDownloadOfAnotherWindow();
+    void ignoresALockOnPhones();
 
 private:
     std::optional<AppRelease> search(AppUpdater &updater);
@@ -465,12 +469,34 @@ void TestAppUpdater::keepsTheDownloadOfAnotherWindow()
     const std::optional<UpdateError> error = download(second, *newer);
     QVERIFY(error);
     QCOMPARE(error->code, UpdateError::Code::Busy);
+    QVERIFY(appUpdateErrorText(*error, "0.3.0").contains("anderes Fenster"));
     QVERIFY(QFile::exists(file));
     QCOMPARE(first->file(), file);
     // Once the first one has ended, the folder is free again.
     first.reset();
     QVERIFY(!download(second, *newer));
     QVERIFY(QFile::exists(second.file()));
+}
+
+void TestAppUpdater::ignoresALockOnPhones()
+{
+    // Android has ended the app, and the number of its process now belongs to another app with the same program,
+    // as zygote starts them all. Here this test itself plays that one.
+    QVERIFY(QDir().mkpath(path_));
+    QFile lock(path_ + "/.lock");
+    QVERIFY(lock.open(QIODevice::WriteOnly));
+    lock.write(QByteArray::number(QCoreApplication::applicationPid()) + '\n' + QCoreApplication::applicationName().toUtf8() + '\n'
+               + QSysInfo::machineHostName().toUtf8() + '\n');
+    lock.close();
+    github_->add({.version = "0.2.0"});
+    AppUpdateSettings settings = github_->settings(path_);
+    settings.onlyOneWindow = true;
+    AppUpdater updater(settings);
+    const std::optional<AppRelease> release = search(updater);
+    QVERIFY(release);
+    const std::optional<UpdateError> error = download(updater, *release);
+    QVERIFY2(!error, error ? qPrintable(error->details) : "");
+    QVERIFY(QFile::exists(updater.file()));
 }
 
 QTEST_GUILESS_MAIN(TestAppUpdater)

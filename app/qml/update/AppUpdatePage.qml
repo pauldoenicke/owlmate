@@ -83,8 +83,15 @@ ScrollPage {
     }
     AppButton {
         Layout.fillWidth: true
-        // A search would forget the loaded version.
-        visible: !AppUpdates.busy && !AppUpdates.blocked && !AppUpdates.readyToInstall
+        // Deletes the loaded version, so that a search can find a newer one.
+        visible: AppUpdates.canDiscard && !AppUpdates.blocked
+        text: qsTr("Download verwerfen")
+        onClicked: AppUpdates.discard()
+    }
+    AppButton {
+        Layout.fillWidth: true
+        // A search would forget the loaded version, or offer the one just installed.
+        visible: !AppUpdates.busy && !AppUpdates.blocked && !AppUpdates.readyToInstall && AppUpdates.state !== AppUpdates.Installed
         text: qsTr("Jetzt suchen")
         onClicked: AppUpdates.check()
     }

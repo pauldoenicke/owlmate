@@ -6,12 +6,32 @@
 #include "update/update_start.h"
 
 #include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <cerrno>
+#include <csignal>
+#include <functional>
+
 using namespace std::chrono_literals;
+
+namespace {
+
+bool waitUntil(const std::function<bool()> &condition)
+{
+    QDeadlineTimer deadline(10s);
+    while (!condition()) {
+        if (deadline.hasExpired())
+            return false;
+        QTest::qWait(20);
+    }
+    return true;
+}
+
+} // namespace
 
 // The AppImage replaces itself, with shell scripts in place of the versions
 class TestAppImageInstaller : public QObject
@@ -33,9 +53,13 @@ private slots:
     void endsAVersionThatAnswersTooLate();
     void staysDuringAGameAgainstAFriend();
     void needsSpaceBesideTheAppImage();
+    void goesOnWithoutAnswerAboutSpace();
 
 private:
     InstallResult install(AppImageInstaller &installer, const QByteArray &content);
+    // A version that never answers, and whether its process is gone
+    QByteArray lateVersion();
+    bool hasEnded();
 
     std::unique_ptr<QTemporaryDir> folder_;
     QString appImage_;
@@ -206,6 +230,11 @@ void TestAppImageInstaller::acceptsOnlyItsOwnAppImage()
     qputenv("APPDIR", appDir.toUtf8());
     QCOMPARE(support().way, InstallWay::Replace);
     QCOMPARE(support().place, appImage_);
+    // Through a link to the same folder
+    const QString link = folder_->filePath("mounted");
+    QVERIFY(QFile::link(appDir, link));
+    qputenv("APPDIR", link.toUtf8());
+    QCOMPARE(support().way, InstallWay::Replace);
     qunsetenv("APPIMAGE");
     qunsetenv("APPDIR");
     QCOMPARE(support().reason, ManualReason::NotPackaged);
@@ -214,15 +243,13 @@ void TestAppImageInstaller::acceptsOnlyItsOwnAppImage()
 void TestAppImageInstaller::endsAVersionThatAnswersTooLate()
 {
     const QByteArray old = FakePrograms::read(appImage_);
-    const QString late = folder_->filePath("late.log");
-    AppImageInstaller installer(appImage_, folder_->filePath("markers"), 1s);
-    const InstallResult result = install(installer, "#!/bin/sh\nsleep 3\necho late > '" + late.toUtf8() + "'\n");
+    AppImageInstaller installer(appImage_, folder_->filePath("markers"), 300ms);
+    const InstallResult result = install(installer, lateVersion());
     QCOMPARE(result.kind, InstallResult::Kind::Failed);
     QCOMPARE(result.error.code, UpdateError::Code::StartFailed);
     QCOMPARE(FakePrograms::read(appImage_), old);
     // Not running beside the old one
-    QTest::qWait(4000);
-    QVERIFY(!QFile::exists(late));
+    QVERIFY(hasEnded());
 }
 
 void TestAppImageInstaller::staysDuringAGameAgainstAFriend()
@@ -239,16 +266,27 @@ void TestAppImageInstaller::staysDuringAGameAgainstAFriend()
     QCOMPARE(QDir(folder_->filePath("Programme")).entryList(QDir::Files | QDir::Hidden), QStringList{"OwlMate.AppImage"});
 
     // Begun while the new version starts: that one is ended, and the old one comes back.
-    const QString late = folder_->filePath("late.log");
     int asked = 0;
     installer.setLockCheck([&asked] { return ++asked > 1; });
-    result = install(installer, "#!/bin/sh\nsleep 2\necho late > '" + late.toUtf8() + "'\n");
+    result = install(installer, lateVersion());
     QCOMPARE(result.kind, InstallResult::Kind::Failed);
     QCOMPARE(result.error.code, UpdateError::Code::Locked);
     QCOMPARE(FakePrograms::read(appImage_), old);
     QCOMPARE(QDir(folder_->filePath("Programme")).entryList(QDir::Files | QDir::Hidden), QStringList{"OwlMate.AppImage"});
-    QTest::qWait(3000);
-    QVERIFY(!QFile::exists(late));
+    QVERIFY(hasEnded());
+
+    // Begun just when the new version answers: it runs, but this one goes on and keeps its file.
+    const QString markers = folder_->filePath("markers");
+    installer.setLockCheck([&markers] { return !QDir(markers).entryList(QDir::Files).isEmpty(); });
+    const QByteArray content = FakePrograms::startingVersion(log_);
+    result = install(installer, content);
+    QCOMPARE(result.kind, InstallResult::Kind::Quit);
+    QCOMPARE(FakePrograms::read(appImage_), content);
+    QCOMPARE(FakePrograms::read(ReplaceAndRestart::oldPath(appImage_)), old);
+    // The next installation removes it.
+    installer.setLockCheck({});
+    QCOMPARE(install(installer, FakePrograms::startingVersion(log_)).kind, InstallResult::Kind::Quit);
+    QCOMPARE(QDir(folder_->filePath("Programme")).entryList(QDir::Files | QDir::Hidden), QStringList{"OwlMate.AppImage"});
 }
 
 void TestAppImageInstaller::needsSpaceBesideTheAppImage()
@@ -266,6 +304,30 @@ void TestAppImageInstaller::needsSpaceBesideTheAppImage()
     QCOMPARE(asked, QStringList{folder_->filePath("Programme")});
     QCOMPARE(FakePrograms::read(appImage_), old);
     QVERIFY(!QFile::exists(AppImageInstaller::preparedPath(appImage_)));
+}
+
+void TestAppImageInstaller::goesOnWithoutAnswerAboutSpace()
+{
+    // Some file systems do not tell. The copy itself still reports a full disk.
+    AppImageInstaller installer(appImage_, folder_->filePath("markers"), 5s, nullptr, [](const QString &) { return qint64(-1); });
+    const QByteArray content = FakePrograms::startingVersion(log_);
+    QCOMPARE(install(installer, content).kind, InstallResult::Kind::Quit);
+    QCOMPARE(FakePrograms::read(appImage_), content);
+}
+
+QByteArray TestAppImageInstaller::lateVersion()
+{
+    // Notes its number and does not answer for longer than any test waits.
+    return "#!/bin/sh\necho $$ > '" + folder_->filePath("late.pid").toUtf8() + "'\nexec sleep 60\n";
+}
+
+bool TestAppImageInstaller::hasEnded()
+{
+    bool ok = false;
+    const qint64 pid = FakePrograms::read(folder_->filePath("late.pid")).trimmed().toLongLong(&ok);
+    if (!ok || pid <= 0)
+        return false;
+    return waitUntil([pid] { return ::kill(static_cast<pid_t>(pid), 0) != 0 && errno == ESRCH; });
 }
 
 QTEST_GUILESS_MAIN(TestAppImageInstaller)

@@ -255,8 +255,9 @@ void AppUpdates::checkIfDue()
 
 void AppUpdates::startCheck(bool quietly)
 {
-    // A search would forget the checked file, which may be on its way to the installation right now.
-    if (isBlocked() || isBusy() || isReadyToInstall())
+    // A search would forget the checked file, which may be on its way to the installation right now. After an
+    // installation, it would offer the version that has just been installed.
+    if (isBlocked() || isBusy() || isReadyToInstall() || state_ == Installed)
         return;
     quiet_ = quietly;
     updater_->check();
@@ -308,6 +309,21 @@ void AppUpdates::install()
     }
     setState(Installing);
     installer_->install(updater_->file(), updater_->fileChecksum());
+}
+
+bool AppUpdates::canDiscard() const
+{
+    // After an installation, a search would then offer the version that has just been installed.
+    return updater_->state() == AppUpdater::State::Ready && state_ != Installing && state_ != Installed;
+}
+
+void AppUpdates::discard()
+{
+    if (!canDiscard())
+        return;
+    updater_->forget();
+    downloaded_ = 0;
+    setState(Idle);
 }
 
 void AppUpdates::dismissNotice()

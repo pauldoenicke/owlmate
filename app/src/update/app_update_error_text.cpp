@@ -62,11 +62,13 @@ QString appUpdateErrorText(const UpdateError &error, const QString &version)
         return Text::tr("OwlMate %1 ist nicht gestartet. Deine bisherige Version bleibt, du kannst sie weiter verwenden.").arg(version);
     case Locked:
         return Text::tr("Während einer Partie gegen einen Freund oder einer Präsentation lädt und installiert OwlMate keine neue Version.");
-    // Only for Stockfish
+    case Busy: // Another window holds app-update/.
+        return Text::tr("Ein anderes Fenster von OwlMate lädt gerade eine neue Version oder hält sie zur Installation bereit. "
+                        "Installiere sie dort, oder schließe das andere Fenster und versuche es noch einmal.");
+    // Only for archives of Stockfish
     case DamagedArchive:
     case UnsafeArchive:
     case TrialFailed:
-    case Busy:
         break;
     }
     return Text::tr("OwlMate %1 lässt sich gerade nicht installieren. Versuche es später noch einmal.").arg(version);

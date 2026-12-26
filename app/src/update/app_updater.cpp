@@ -28,7 +28,8 @@ struct AppUpdater::Hashing {
 AppUpdater::AppUpdater(const AppUpdateSettings &settings, QObject *parent)
     : QObject(parent), settings_(settings), transfer_(settings.timeout), lock_(settings.folder + u'/' + kLockName)
 {
-    // Only a lock of a window that has ended counts as left over, never one of a long download.
+    // Never stale by its age, because a download may take long. A lock whose process has ended counts as left over,
+    // as far as the system can tell: on the desktop the number of a process is not given again soon.
     lock_.setStaleLockTime(0);
     connect(&transfer_, &HttpTransfer::progressed, this, [this](qint64 bytes) {
         if (step_ == Step::File)
@@ -88,10 +89,29 @@ void AppUpdater::download(const AppRelease &release)
         failLater({NoSignature, kSignatureName});
     else if (!QDir().mkpath(settings_.folder))
         failLater({CannotWrite, settings_.folder});
-    else if (!lock_.isLocked() && !lock_.tryLock(0))
+    else if (!takeFolder())
         failLater({Busy, QStringLiteral("Another window loads or keeps a version")});
     else
         fetch(Step::Checksums, downloadAddress(kChecksumsName), settings_.maxChecksumBytes);
+}
+
+bool AppUpdater::takeFolder()
+{
+    if (!settings_.onlyOneWindow)
+        return lock_.isLocked() || lock_.tryLock(0);
+    // Left over from an earlier version or a test, never from a running window
+    QFile::remove(lock_.fileName());
+    return true;
+}
+
+void AppUpdater::forget()
+{
+    if (state_ != State::Ready)
+        return;
+    QFile::remove(finalPath());
+    QFile::remove(partPath());
+    expected_.clear();
+    setState(State::Idle);
 }
 
 void AppUpdater::cancel()
