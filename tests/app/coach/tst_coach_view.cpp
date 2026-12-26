@@ -574,7 +574,12 @@ void TestCoachView::saysWhyThereIsNoKeyMove()
         QVERIFY(button);
         QCOMPARE(QAccessible::queryAccessibleInterface(button)->text(QAccessible::Description), problem);
         QVERIFY(!disabledButton(problem));
+        // An icon on an upright phone, see tst_coach_phone
         app_->resize({375, 812});
+        button = disabledButton("Nächster Schlüsselzug");
+        QVERIFY(button);
+        QCOMPARE(QAccessible::queryAccessibleInterface(button)->text(QAccessible::Description), problem);
+        app_->resize({812, 375});
         button = disabledButton(brief);
         QVERIFY(button);
         QCOMPARE(QAccessible::queryAccessibleInterface(button)->text(QAccessible::Name), "Nächster Schlüsselzug");
@@ -1404,43 +1409,53 @@ void TestCoachView::checkSpace(const QSize &size, int textSize)
     for (const int ply : textSize == 100 ? QList({0, kWeakMove, kGoodMove}) : QList({kWeakMove})) {
         app_->session()->goTo(static_cast<int>(opera_.game.mainLine()[ply]));
         QCoreApplication::processEvents();
-        app_->window()->setProperty("wantsOverview", true); // Another position leads back to the board.
-        draw();
-        QQuickItem *bubble = app_->item("CoachBubble");
-        QVERIFY2(bubble, where);
-        // Two lines at least, the rest scrolls.
-        QVERIFY2(bubble->height() >= 40, where + QByteArray::number(bubble->height()));
-        QQuickItem *bar = app_->item("NavigationBar");
-        const double bottom = bar->property("atBottom").toBool() ? AppWindow::area(bar).top() : size.height();
-        QVERIFY2(AppWindow::area(bubble).bottom() <= bottom, where);
-        if (QQuickItem *controls = app_->item("MoveControls"))
-            QVERIFY2(!AppWindow::area(controls).intersects(AppWindow::area(bubble)), where);
-        QList<QQuickItem *> open{app_->window()->contentItem()};
-        while (!open.isEmpty()) {
-            QQuickItem *item = open.takeLast();
-            if (!item->isVisible())
-                continue;
-            open += item->childItems();
-            const QString text = textOf(item);
-            if (text.isEmpty())
-                continue;
-            const QByteArray what = where + text.toUtf8();
-            const double margin = item->property("fingerMargin").toDouble();
-            const QRectF area = AppWindow::area(item).adjusted(margin, margin, -margin, -margin);
-            QVERIFY2(area.left() >= -1 && area.right() <= size.width() + 1, what);
-            const QVariant contentWidth = item->property("contentWidth");
-            QVERIFY2(!contentWidth.isValid() || contentWidth.toDouble() <= item->width() + 1,
-                     what + ' ' + QByteArray::number(contentWidth.toDouble()) + " > " + QByteArray::number(item->width()));
-            QVERIFY2(!item->property("truncated").toBool() || text == analysis()->openingName(), what);
-        }
-        for (const bool explains : {false, true}) {
-            // White made no weak move, so the button for the next one says that.
-            singleton<AnalysisSettings>("AnalysisSettings")->setOnlyOwnMistakes(explains);
+        for (const bool covers : {true, false}) {
+            app_->window()->setProperty("wantsOverview", covers); // Another position leads back to the board.
             draw();
-            draw(); // Its text wraps once its width is known.
-            checkButtons(where + (explains ? "with a reason" : "with buttons"));
+            QQuickItem *bubble = app_->item("CoachBubble");
+            // In these arrangements, there is only space for the moves.
+            const bool movesOnly = textSize == 100 ? size == QSize(480, 640) : size != QSize(375, 812) && size != QSize(360, 800);
+            if (!covers && movesOnly) {
+                QVERIFY2(!bubble, where);
+                continue;
+            }
+            QVERIFY2(bubble, where);
+            // Two lines at least, the rest scrolls.
+            QVERIFY2(bubble->height() >= 40, where + QByteArray::number(bubble->height()));
+            QQuickItem *bar = app_->item("NavigationBar");
+            const double bottom = bar->property("atBottom").toBool() ? AppWindow::area(bar).top() : size.height();
+            QVERIFY2(AppWindow::area(bubble).bottom() <= bottom, where);
+            if (QQuickItem *controls = app_->item("MoveControls"))
+                QVERIFY2(!AppWindow::area(controls).intersects(AppWindow::area(bubble)), where);
+            QList<QQuickItem *> open{app_->window()->contentItem()};
+            while (!open.isEmpty()) {
+                QQuickItem *item = open.takeLast();
+                if (!item->isVisible())
+                    continue;
+                open += item->childItems();
+                const QString text = textOf(item);
+                if (text.isEmpty())
+                    continue;
+                const QByteArray what = where + text.toUtf8();
+                const double margin = item->property("fingerMargin").toDouble();
+                const QRectF area = AppWindow::area(item).adjusted(margin, margin, -margin, -margin);
+                QVERIFY2(area.left() >= -1 && area.right() <= size.width() + 1, what);
+                const QVariant contentWidth = item->property("contentWidth");
+                QVERIFY2(!contentWidth.isValid() || contentWidth.toDouble() <= item->width() + 1,
+                         what + ' ' + QByteArray::number(contentWidth.toDouble()) + " > " + QByteArray::number(item->width()));
+                QVERIFY2(!item->property("truncated").toBool() || text == analysis()->openingName(), what);
+            }
+            for (const bool explains : {false, true}) {
+                // White made no weak move, so the button for the next one says that.
+                singleton<AnalysisSettings>("AnalysisSettings")->setOnlyOwnMistakes(explains);
+                draw();
+                draw(); // Its text wraps once its width is known.
+                // Below the board on an upright phone, they are icons, see tst_coach_phone.
+                if (covers || app_->item("CoachButtons"))
+                    checkButtons(where + (explains ? "with a reason" : "with buttons"));
+            }
+            singleton<AnalysisSettings>("AnalysisSettings")->setOnlyOwnMistakes(false);
         }
-        singleton<AnalysisSettings>("AnalysisSettings")->setOnlyOwnMistakes(false);
     }
 }
 

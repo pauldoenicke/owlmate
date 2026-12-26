@@ -4,9 +4,18 @@ import QtQuick.Layouts
 
 // Says what the arrow on the board means, next to a small one that looks the same.
 RowLayout {
+    id: root
+
+    // Larger than the note, so that a finger hits its move easily
+    property Item touchArea: text
+    // The better move stays, also without the arrow. Where to go on is only said together with it.
+    property bool keepsBetterMove: false
+    readonly property bool wanted: BestMove.active || (keepsBetterMove && BestMove.kind === BestMove.Instead)
+
     spacing: 6
 
     Item {
+        visible: BestMove.shown
         implicitWidth: arrow.squareSize * 1.75
         implicitHeight: arrow.squareSize
         Accessible.ignored: true
@@ -26,7 +35,11 @@ RowLayout {
         }
     }
     CoachText {
+        id: text
+
         Layout.fillWidth: true
+        touchArea: root.touchArea
+        reach: touchArea === text ? Theme.touchSize / 2 : Theme.touchSize
         pixelSize: Theme.px(14)
         text: BestMove.text
         words: BestMove.words

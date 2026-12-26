@@ -34,6 +34,7 @@ private slots:
     void everyStateInEverySize();
     void noticeWithHighLines_data();
     void noticeWithHighLines();
+    void playersKeepTheirDistance();
     void playingArrangement_data();
     void playingArrangement();
     void rotationKeepsTheGame();
@@ -322,6 +323,58 @@ void TestFriendView::noticeWithHighLines()
                 QVERIFY2(area.contains(AppWindow::area(item)), where);
         }
     }
+}
+
+// Name, captured pieces, advantage and the clock of a running game share one line on an upright phone.
+void TestFriendView::playersKeepTheirDistance()
+{
+    friends_ = std::make_unique<TwoFriends>();
+    // With a long name and little time, which adds a symbol to the clock
+    anna().game()->setName(QStringLiteral("Anna Beispiel"));
+    ben().game()->setName(QStringLiteral("Ben"));
+    anna().game()->createRoom(60, 0, FriendGame::White, true);
+    friends_->pass();
+    ben().game()->enter(anna().game()->outgoing());
+    friends_->pass();
+    ben().game()->join();
+    friends_->pass();
+    friends_->play({{"e2", "e4"}, {"e7", "e5"}, {"g1", "f3"}, {"b8", "c6"}, {"f1", "c4"}, {"g8", "f6"}, {"d2", "d3"}, {"f6", "e4"}, {"d3", "e4"}});
+    friends_->pass(45s);
+    friends_->play({{"a7", "a5"}});
+    friends_->pass(45s);
+    FriendWindow &app = anna();
+    app.window()->setProperty("view", "friend");
+    for (const int textSize : {100, 125, 150, 200}) {
+        app.appearance()->setTextSize(textSize);
+        for (const QSize size : {QSize(360, 800), QSize(375, 812), QSize(393, 852), QSize(440, 956)}) {
+            app.resize(size);
+            app.window()->grabWindow();
+            int rows = 0;
+            for (QQuickItem *row : visibleItems(app.item("BoardView"))) {
+                if (!QByteArray(row->metaObject()->className()).startsWith("PlayerRow_QML"))
+                    continue;
+                ++rows;
+                QList<QRectF> texts;
+                double pieces = 0;
+                for (QQuickItem *item : visibleItems(row)) {
+                    if (item->inherits("QQuickText") && !item->property("text").toString().isEmpty())
+                        texts << AppWindow::area(item);
+                    else if (QByteArray(item->metaObject()->className()).startsWith("BoardPiece_QML"))
+                        pieces = qMax(pieces, AppWindow::area(item).right());
+                }
+                std::ranges::sort(texts, {}, &QRectF::left);
+                const QByteArray where = QByteArray::number(size.width()) + ' ' + QByteArray::number(textSize) + " %";
+                QVERIFY2(texts.size() >= 2, where);
+                const QRectF clock = texts.takeLast();
+                for (const QRectF &text : std::as_const(texts))
+                    QVERIFY2(text.right() <= clock.left() - 6, where + ' ' + QByteArray::number(clock.left() - text.right()));
+                QVERIFY2(pieces <= clock.left() - 6, where);
+                QVERIFY2(clock.right() <= size.width(), where);
+            }
+            QCOMPARE(rows, 2);
+        }
+    }
+    app.appearance()->setTextSize(100);
 }
 
 void TestFriendView::playingArrangement_data()

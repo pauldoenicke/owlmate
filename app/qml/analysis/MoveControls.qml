@@ -2,17 +2,22 @@
 import QtQuick
 import QtQuick.Layouts
 
-// Steps through the game, turns the board and switches the drawing mode.
+// Steps through the game, turns the board and switches the drawing mode. The first buttons never change their place.
 RowLayout {
     id: root
 
     required property Commands commands
     // The results of the analysis have no space next to the moves.
     property bool offersAnalysis: false
+    // They begin with the coach.
+    property bool leadsToCoach: false
+    // The way to the next key move, where the coach has no buttons of his own.
+    property bool offersKeyMove: false
+    readonly property bool showsKeyMove: offersKeyMove && commands.keyMove.available
 
     signal analysisRequested
 
-    spacing: width >= 7 * Theme.touchSize + 6 * 8 || !offersAnalysis ? 8 : 3
+    spacing: width >= 7 * Theme.touchSize + 6 * 8 || !(offersAnalysis || showsKeyMove) ? 8 : 3
     uniformCellSizes: true
 
     component ControlButton: IconButton {
@@ -33,6 +38,11 @@ RowLayout {
     ControlButton {
         action: root.commands.toEnd
     }
+    KeyMoveButton {
+        Layout.fillWidth: true
+        visible: root.showsKeyMove
+        keyMove: root.commands.keyMove
+    }
     ControlButton {
         action: root.commands.flip
     }
@@ -42,8 +52,8 @@ RowLayout {
     }
     ControlButton {
         visible: root.offersAnalysis
-        text: qsTr("Analyse")
-        icon.source: "qrc:/icons/analysis/overview.svg"
+        text: root.leadsToCoach ? qsTr("Coach und Analyse") : qsTr("Analyse")
+        icon.source: "qrc:/icons/analysis/" + (root.leadsToCoach ? "coach" : "overview") + ".svg"
         onClicked: root.analysisRequested()
     }
 }

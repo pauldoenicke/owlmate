@@ -92,7 +92,7 @@
 | `qml/Main.qml` | Main window with the layout for desktop, tablet and phone |
 | `qml/theme/` | `Theme.qml` with colors, sizes and durations, `Backdrop.qml` for the background |
 | `qml/board/` | Evaluation bar and board with input by mouse, touch and keyboard, pieces, arrows of the user and automatic ones, promotion, rows of the players |
-| `qml/analysis/` | Move list, controls, tools for drawing, and everything the analysis shows apart from the bar. `MoveClasses.qml` has names and symbols of the classes, `ClassIcon.qml` is the only component that draws them |
+| `qml/analysis/` | Move list, controls, tools for drawing, and everything the analysis shows apart from the bar. `MoveClasses.qml` has names and symbols of the classes, `ClassIcon.qml` is the only component that draws them. `KeyMoveButton.qml` is the way to the next key move on an upright phone |
 | `qml/coach/` | What the coach says, the buttons for the better and the next key move, and the note about the arrow. `CoachText.qml` shows a text with its moves |
 | `qml/preview/` | `PreviewButton.qml` is the base of every move with a small board, `PreviewBoard.qml` is that board |
 | `qml/friend/` | Pages of a game against a friend. `FriendPage.qml` chooses the one for the current state, `ConnectPage.qml` shows the steps of the connection, `PlayPage.qml` lies next to the board during the game |
@@ -501,6 +501,7 @@ After a loss, `invitationReady` comes again with a new text. It is only needed i
 | `app/coach/tst_explanation_text.cpp` | Length and form of all texts of four historical games, some of them word by word |
 | `app/coach/tst_coach.cpp` | Comment, squares, arrows and moves in the text, another language, silence for open games, positions, tried out moves and during the lock |
 | `app/coach/tst_coach_view.cpp` | Coach, arrow, next key move and small board in the real window: every state and class, special moves, turned board, mouse, touch, keyboard, changing lines, new game, lock, every arrangement |
+| `app/coach/tst_coach_phone.cpp` | Upright phones with the areas that the system covers: lines of text, everything within reach of a finger, controls that stay in place, showing a tab instead of the board and back, large text, rows of the players |
 | `app/stockfish/tst_stockfish_versions.cpp` | Versions of Stockfish in the real window: question about the daily search, installation, every message, choice, removal, fallback to the bundled version, lock, every window size |
 | `core/rules/` | Move generation against published perft results, special moves, ends of the game |
 | `core/evaluation/` | Limits of every class, mates, sacrifices and counterexamples from historical games (`known_moves.h`), openings, accuracy against the tests of Lichess |

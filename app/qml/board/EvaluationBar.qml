@@ -8,6 +8,8 @@ Rectangle {
     required property bool flipped
     // Lying below the players instead of standing beside the board
     property bool horizontal: false
+    // On an upright phone, every pixel counts for the text below the board.
+    property bool flat: false
 
     readonly property positionEvaluation position: GameAnalysis.position
     // The engine will answer soon. Until then, the bar stays where it is.
@@ -39,7 +41,7 @@ Rectangle {
     Component.onCompleted: update()
 
     implicitWidth: Math.min(Theme.px(26), 40)
-    implicitHeight: Math.min(Theme.px(18), 28)
+    implicitHeight: Math.min(Theme.px(flat ? 16 : 18), 28)
     radius: 4
     color: known ? Theme.barBlack : Theme.raised
     border.color: Theme.dim

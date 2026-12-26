@@ -33,6 +33,15 @@ public:
         finish();
     }
 
+    // What goes wrong at a position of the main line, hangs or crashes. Replaces its result.
+    void addFault(const core::Game &game, std::size_t ply, const char *fault)
+    {
+        const Position position = enginePosition(game, game.mainLine()[ply]);
+        file_.write((position.moves.isEmpty() ? position.fen : position.fen + QStringLiteral(" moves ") + position.moves.join(u' ')).toUtf8()
+                    + '\t' + fault + "\t\n");
+        finish();
+    }
+
     QStringList arguments() const { return {QStringLiteral("scripted"), file_.fileName()}; }
 
 private:

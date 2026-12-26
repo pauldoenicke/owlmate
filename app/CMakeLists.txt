@@ -11,6 +11,7 @@ set(qml_files
   qml/analysis/EngineLines.qml
   qml/analysis/EvaluationGraph.qml
   qml/analysis/GameOverview.qml
+  qml/analysis/KeyMoveButton.qml
   qml/analysis/LevelChoice.qml
   qml/analysis/MoveButton.qml
   qml/analysis/MoveClasses.qml
@@ -319,6 +320,7 @@ set(icons
   coach.svg
   logo.svg
   analysis/best-move.svg
+  analysis/coach.svg
   analysis/overview.svg
   analysis/pause.svg
   analysis/retry.svg
@@ -336,11 +338,13 @@ set(icons
   classification/mistake.svg
   controls/check.svg
   controls/close.svg
+  controls/enlarge.svg
   controls/expand.svg
   drawing/clear.svg
   drawing/draw.svg
   navigation/first.svg
   navigation/flip.svg
+  navigation/key-move.svg
   navigation/last.svg
   navigation/next.svg
   navigation/previous.svg

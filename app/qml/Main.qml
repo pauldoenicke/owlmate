@@ -19,6 +19,8 @@ ApplicationWindow {
     readonly property bool lyingPhone: width > height && height < 500
     // Board above, everything else below, navigation at the bottom
     readonly property bool stacked: !lyingPhone && textWidth <= 980
+    // Little height for much text, so board and panel leave out every gap.
+    readonly property bool uprightPhone: stacked && width < 480 && height > width
     readonly property bool iconsOnly: lyingPhone || textWidth <= 1120
 
     // Name of the view next to or below the board: analysis, load, friend, appearance, analysisSettings, stockfish or
@@ -55,10 +57,16 @@ ApplicationWindow {
     // The game was opened from the results of the search, so going back leads there. Only once,
     // otherwise the back gesture could never leave the app.
     property bool returnsToResults: false
-    // Overview and variations are shown instead of the board, because there is no space below it.
+    // Coach, overview and variations are shown instead of the board, because there is too little space below it.
     property bool wantsOverview: false
     property bool choseMove: false
-    readonly property bool coversBoard: wantsOverview && content.tight && view === "analysis" && !GameAnalysis.locked
+    readonly property bool coversBoard: wantsOverview && (content.tight || uprightPhone) && view === "analysis" && !GameAnalysis.locked
+    // After turning the phone or another view, the board comes back. Later, because a new size arrives in two steps.
+    onCoversBoardChanged: Qt.callLater(forgetOverview)
+    function forgetOverview() {
+        if (!coversBoard)
+            wantsOverview = false;
+    }
     onViewChanged: {
         if (view === "load")
             returnsToResults = false;
@@ -593,8 +601,13 @@ ApplicationWindow {
         readonly property bool dense: height - (root.stacked ? panelSmallest : gap) - 2 * Theme.px(root.lyingPhone ? 36 : 44) < boardUsable
 
         // Height of the space for moves and results while the board is visible
-        readonly property real besideBoard: height - 2 * gap - (root.stacked ? board.height : 0) - 2 * panel.inset - panel.reserved - panel.barSpace
-        readonly property bool tight: besideBoard < Theme.px(230)
+        readonly property real besideBoard: height - (root.uprightPhone ? belowBoard : 2 * gap) - (root.stacked ? boardHeight : 0)
+            - 2 * panel.edge - panel.reserved - panel.barSpace
+        // An upright phone needs space for three rows of buttons and a few lines of text, everything else for more.
+        readonly property bool tight: besideBoard < (root.uprightPhone ? 3 * Theme.touchSize + Theme.px(60) : Theme.px(230))
+        readonly property real belowBoard: root.uprightPhone ? 4 : gap
+        // Without what is left because all squares have the same size
+        readonly property real boardHeight: root.uprightPhone ? Math.min(board.height, board.implicitHeight) : board.height
 
         x: root.stacked ? 0 : navigation.width
         width: parent.width - x
@@ -616,7 +629,8 @@ ApplicationWindow {
                                  : content.height - content.gap
             // Loading a game needs the space for text and keyboard. The settings only show a board that is large enough.
             visible: !root.coversBoard && (!root.stacked || root.showsGame || (!["load", "friend", "friendSettings"].includes(root.view) && boardSize >= 200))
-            dense: content.dense
+            dense: content.dense && !root.uprightPhone
+            flat: root.uprightPhone
             barMayLie: root.stacked
             compact: root.lyingPhone
             drawingMode: actions.draw.checked
@@ -629,26 +643,33 @@ ApplicationWindow {
             id: panel
 
             readonly property int inset: root.stacked || root.lyingPhone ? 8 : 16
-            readonly property real below: board.visible ? board.height + content.gap : content.gap
+            // Above and below the analysis
+            readonly property real edge: root.uprightPhone ? 4 : inset
+            readonly property real below: board.visible ? content.boardHeight + content.belowBoard : content.gap
             // Space for the notice below the pages. A small panel is covered instead, the board never.
             readonly property real reserved: loading.visible && height >= Theme.px(230) ? loading.height + 8 : 0
             // Space for the presentation above the pages, in every view
             readonly property real barSpace: presentationBar.visible ? presentationBar.implicitHeight + inset : 0
 
-            x: root.stacked || !board.visible ? content.gap : board.x + board.width + content.gap
+            // On an upright phone, it reaches to the edges and to the navigation.
+            x: root.uprightPhone ? 0 : root.stacked || !board.visible ? content.gap : board.x + board.width + content.gap
             y: root.stacked ? below : content.gap
-            width: content.width - x - content.gap
-            height: content.height - y - content.gap
-            radius: 12
+            width: content.width - x - (root.uprightPhone ? 0 : content.gap)
+            height: content.height - y - (root.uprightPhone ? 0 : content.gap)
+            topLeftRadius: 12
+            topRightRadius: 12
+            bottomLeftRadius: root.uprightPhone ? 0 : 12
+            bottomRightRadius: bottomLeftRadius
             color: Theme.panel
 
             AnalysisPage {
                 id: analysisPage
 
-                anchors { fill: parent; margins: panel.inset; topMargin: panel.inset + panel.barSpace; bottomMargin: anchors.margins + panel.reserved }
+                anchors { fill: parent; margins: panel.inset; topMargin: panel.edge + panel.barSpace; bottomMargin: panel.edge + panel.reserved }
                 visible: root.view === "analysis"
                 commands: actions
                 controlsAtBottom: root.stacked || root.lyingPhone
+                savesRows: root.uprightPhone
                 // On a narrow window the navigation leads there and the space belongs to the moves.
                 offersResults: GameLoader.fromSearch && !root.stacked
                 drawingMode: actions.draw.checked

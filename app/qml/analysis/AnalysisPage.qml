@@ -9,6 +9,9 @@ GridLayout {
 
     required property Commands commands
     property bool controlsAtBottom: false
+    // On an upright phone the text of the coach matters more than large buttons: only one row of them, and a button that
+    // shows any tab instead of the board.
+    property bool savesRows: false
     property bool drawingMode: false
     // Way back to the results of the search
     property bool offersResults: false
@@ -19,20 +22,20 @@ GridLayout {
 
     readonly property bool locked: GameAnalysis.locked
     // Graph, variations and moves fit below each other.
-    readonly property bool roomy: !tight && height >= Theme.px(520)
+    readonly property bool roomy: !tight && !(savesRows && coversBoard) && height >= Theme.px(520)
     // Enough for the coach as well. Otherwise he has a tab.
     readonly property bool spacious: roomy && height >= Theme.px(640)
-    readonly property bool showsCoach: !locked && (spacious || tab === "coach")
+    readonly property bool showsCoach: !locked && (spacious || (tab === "coach" && bubble.height > 0))
     // What the arrow for the best move means is in view.
-    readonly property bool explainsBestMove: coachPanel.visible || verdict.visible || note.visible
+    readonly property bool explainsBestMove: coachPanel.visible || verdict.visible || status.explainsBestMove || note.visible
     // Moves only on their own if the rest has no space
     readonly property bool movesOnly: locked || (tight && !coversBoard)
     property string chosenTab: "moves"
     readonly property string tab: movesOnly ? "moves"
-        : tabs.some(entry => entry.name === chosenTab) ? chosenTab : coversBoard ? "overview" : "moves"
+        : tabs.some(entry => entry.name === chosenTab) ? chosenTab : !coversBoard ? "moves" : savesRows && GameAnalysis.rated ? "coach" : "overview"
     readonly property var tabs: [
         { name: "coach", text: qsTr("Coach"), shown: !spacious },
-        { name: "moves", text: qsTr("Züge"), shown: !coversBoard },
+        { name: "moves", text: qsTr("Züge"), shown: !coversBoard || !tight },
         { name: "lines", text: qsTr("Varianten"), shown: !roomy },
         { name: "overview", text: qsTr("Übersicht"), shown: true }
     ].filter(entry => entry.shown)
@@ -51,7 +54,7 @@ GridLayout {
 
     columns: 1
     // Small, so that two lines of the coach fit even with a font with high lines, such as Segoe UI.
-    rowSpacing: roomy ? 10 : 4
+    rowSpacing: roomy ? 10 : savesRows ? 3 : 4
 
     MessageBox {
         Layout.row: 0
@@ -110,8 +113,11 @@ GridLayout {
         visible: root.spacious && !root.locked
     }
     RowLayout {
+        id: verdictRow
+
         Layout.row: 4
         Layout.fillWidth: true
+        Layout.fillHeight: false
         // With little space, overview and variations need it more.
         visible: !root.movesOnly && (root.roomy || root.coversBoard || status.needed || ["coach", "moves"].includes(root.tab))
         spacing: 8
@@ -131,12 +137,16 @@ GridLayout {
                 id: verdict
 
                 Layout.fillWidth: true
+                touchArea: verdictRow
+                keepsBetterMove: root.savesRows
                 visible: !root.spacious && (!status.visible || (root.roomy && GameAnalysis.position.valid))
             }
             AnalysisStatus {
                 id: status
 
                 Layout.fillWidth: true
+                compact: root.savesRows
+                touchArea: verdictRow
                 visible: needed && !(root.spacious && idle && !failed)
                 commands: root.commands
             }
@@ -169,6 +179,8 @@ GridLayout {
         visible: !root.coversBoard
         commands: root.commands
         offersAnalysis: root.tight && !root.locked
+        leadsToCoach: root.savesRows && GameAnalysis.rated
+        offersKeyMove: root.savesRows && !root.tight
         onAnalysisRequested: root.coverRequested()
     }
     DrawingTools {
@@ -179,13 +191,41 @@ GridLayout {
         visible: root.drawingMode && !root.coversBoard
         showHint: root.roomy
     }
-    PanelTabs {
+    RowLayout {
         Layout.row: 8
         Layout.fillWidth: true
+        Layout.fillHeight: false
         visible: !root.movesOnly
-        tabs: root.tabs
-        current: root.tab
-        onChosen: name => root.chosenTab = name
+        spacing: 0
+
+        PanelTabs {
+            Layout.fillWidth: true
+            tabs: root.tabs
+            current: root.tab
+            onChosen: name => root.chosenTab = name
+        }
+        IconButton {
+            id: enlarge
+
+            Layout.fillHeight: true
+            visible: root.savesRows && !root.coversBoard
+            text: qsTr("Statt des Bretts zeigen")
+            icon.source: "qrc:/icons/controls/enlarge.svg"
+            ink: Theme.dim
+            // Continues the line below the tabs.
+            background: Rectangle {
+                radius: 5
+                color: enlarge.hovered || enlarge.down ? Theme.raised : "transparent"
+
+                Rectangle {
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                    height: 1
+                    color: Theme.line
+                }
+                FocusRing { target: enlarge }
+            }
+            onClicked: root.coverRequested()
+        }
     }
     ColumnLayout {
         id: results
@@ -198,9 +238,15 @@ GridLayout {
         BestMoveNote {
             id: note
 
+            // High enough for a finger, if two moves still fit below
+            readonly property bool high: root.savesRows && results.height >= Theme.touchSize + results.spacing + 2 * Theme.px(36)
+
             Layout.fillWidth: true
+            Layout.preferredHeight: high ? Math.max(Theme.touchSize, implicitHeight) : -1
+            touchArea: note
+            keepsBetterMove: root.savesRows
             // Nothing else says it, and there is still space for one move below.
-            visible: BestMove.active && !root.coversBoard && !coachPanel.visible && !verdict.visible
+            visible: wanted && !root.coversBoard && !coachPanel.visible && !verdict.visible && !status.explainsBestMove
                      && results.height >= implicitHeight + results.spacing + Math.max(Theme.touchSize, Theme.px(24))
         }
 
@@ -217,16 +263,40 @@ GridLayout {
                 offersBestMove: !root.roomy && !root.coversBoard
             }
         }
-        CoachBubble {
+        Item {
+            id: textSpace
+
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.tab === "coach" && !root.locked
+
+            CoachBubble {
+                id: bubble
+
+                // With very little space, only whole lines, or nothing. The button beside the tabs is always there.
+                readonly property int lines: Math.floor((textSpace.height + 1) / lineHeight)
+
+                width: parent.width
+                height: !root.savesRows || lines > 2 ? textSpace.height : lines * lineHeight
+                visible: height > 0
+                fades: root.savesRows && lines > 2
+                brief: root.savesRows && !root.coversBoard
+                // Larger where a usual text still fits completely
+                textSize: root.savesRows && !root.tight && (root.coversBoard || root.height >= Theme.px(270)) ? 17 : 15
+                onEnlargeRequested: if (root.savesRows && !root.coversBoard) root.coverRequested()
+            }
+        }
+        // The other steps are in the row of controls and in the text about the arrow.
+        CoachButton {
+            Layout.fillWidth: true
+            visible: root.savesRows && !root.coversBoard && root.tab === "coach" && !root.locked && !tools.visible && returns
+            commands: root.commands
         }
         CoachButtons {
             Layout.fillWidth: true
             Layout.fillHeight: false
             // Always in view, while the text scrolls. Only the tools for drawing need the space more.
-            visible: root.tab === "coach" && !root.locked && needed && (root.roomy || !tools.visible)
+            visible: root.tab === "coach" && !root.locked && needed && (root.roomy || !tools.visible) && (!root.savesRows || root.coversBoard)
             compact: true
             commands: root.commands
         }

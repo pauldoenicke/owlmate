@@ -80,6 +80,7 @@ private slots:
     void runningAnalysisEnds();
     void afterTheGameEverythingIsBack();
     void secondWindowIsLocked();
+    void phoneLayoutIsLocked();
     void secondWindowCannotTakePart();
     void newWindowDuringAGame();
     void onlyOneWindowHasARoom();
@@ -339,6 +340,44 @@ void TestFriendLock::secondWindowIsLocked()
     second->clickMove("e7", "e6");
     QCOMPARE(second->moves(), 3);
     QCOMPARE(second->errors(), QStringList());
+}
+
+// The ways to the coach that only an upright phone has: his text, the button beside the tabs, and the next key move.
+void TestFriendLock::phoneLayoutIsLocked()
+{
+    const auto second = FriendWindow::create(friends_->bensFolder, friends_->rooms.ways(), engines_->provider());
+    QVERIFY(second->open());
+    second->load("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 1-0");
+    second->analysis()->start();
+    QTRY_VERIFY(second->analysis()->state() == GameAnalysis::Finished);
+    second->session()->goTo(2);
+    second->resize({375, 812});
+    second->item("AnalysisPage")->setProperty("chosenTab", "coach");
+    second->window()->grabWindow();
+    QVERIFY(second->item("CoachBubble"));
+    QVERIFY(second->item("KeyMoveButton"));
+    QQuickItem *enlarge = second->itemWithText("Statt des Bretts zeigen");
+    QVERIFY(enlarge);
+    const QList<QPoint> places{AppWindow::area(second->item("CoachBubble")).topLeft().toPoint() + QPoint(5, 5),
+                               AppWindow::center(enlarge), AppWindow::center(second->item("KeyMoveButton"))};
+    friends_->begin();
+    QTRY_VERIFY(second->analysis()->isLocked());
+    second->window()->grabWindow();
+    QPointingDevice *finger = QTest::createTouchDevice();
+    for (const bool covers : {false, true}) {
+        second->window()->setProperty("wantsOverview", covers);
+        for (const char *type : {"CoachBubble", "CoachText", "KeyMoveButton", "PanelTabs", "BestMoveNote", "BoardArrow"})
+            QVERIFY2(!second->item(type), type);
+        QVERIFY(!second->itemWithText("Statt des Bretts zeigen") && !second->itemWithText("Coach und Analyse"));
+        for (const QPoint &place : places) {
+            QTest::touchEvent(second->window(), finger).press(0, place);
+            QTest::touchEvent(second->window(), finger).release(0, place);
+            second->window()->grabWindow();
+            QVERIFY(second->item("Board"));
+            QVERIFY(!second->item("CoachBubble"));
+        }
+    }
+    checkLocked(*second);
 }
 
 void TestFriendLock::secondWindowCannotTakePart()
