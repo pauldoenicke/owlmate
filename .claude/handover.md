@@ -12,7 +12,7 @@ For a new session that does not know the previous chat. Personal notes are in `h
 
 1. **Set up (per clone):** `git config core.hooksPath .githooks` and set the noreply address as `git config user.email`.
 2. **App:** the next work package is 22 (updates of the app), see the order in the plan, one agent per work package to implement and a second one without prior knowledge to review. Ask the user before every merge.
-3. **Windows:** Release 0.1.0 has no installer, because 8 tests failed. In the run 51938513706, 95 of 96 passed on real Windows. The last one, `oldMarksDoNotLockAPhone` in `app.restart`, kept a file open that it wanted to be deleted, and is corrected since. Confirm that with "Build packages" for Windows, then release without `skip_windows`. The log now shows the output of QtTest. `docs/building.md` describes the tests with Wine.
+3. **Next release:** Windows is ready, all 97 tests passed on real Windows in the run 51970748502. So start "Release" without `skip_windows`, on the order of the user. Android still needs the signing key. The packages of 0.1.0 do not have work package 13 and the readable coach yet.
 4. **Layout loop:** going from 200 % text size to 100 % makes Qt report "recursive rearrange" for `CoachButtons` in `AnalysisPage.qml`. Find out whether users see it, then fix it. Since `tst_themes` starts with clean settings, no test shows it.
 
 Tests by hand on real devices are collected in work package 26, which always comes last. Do not ask the user for them in between, add them to that list.
@@ -72,6 +72,8 @@ Open `.claude/design/index.html` in the browser, no build is needed. `chess.js` 
 - **Order of signals:** `GameSession` puts the game on the board first and announces the change afterwards. Keep that, others read the session from these signals.
 - **Way into a room:** `RoomWay` brings its own steps, texts and settings, so another connection needs no change of the views. A server as host needs more: `FriendGame::resume()` and some texts still assume that the room ends with the app of its creator. `tests/app/friend/memory_rooms.h` proves it with a short code and no answer.
 - **Phones:** Tested on Linux and in the emulator with Android 17: open and share, back, process death, rotation, edges of the display, and a room with a Linux app after two minutes in the background. **Open on an iPhone:** margins at the Dynamic Island and home indicator, status bar, swipe from the left edge, "Open with" and the deletion of the copy, room after a real sleep. **Open on an Android phone:** analysis with Stockfish, which crashes in the translation of the emulator, 16 KB memory pages, and a line of 2 pixels at the lower edge that probably comes from the software renderer there.
+- **Upright phones** below 480 px width have a layout of their own (`uprightPhone` in `Main.qml`, `savesRows` in `AnalysisPage.qml`), because the text of the coach needs the space. `tst_coach_phone` checks the lines of text and the reach of every function. Render new views with covered margins, for example 440x956 with 62 at the top and 34 at the bottom.
+- **Windows without a Windows computer:** `docs/building.md` describes the way with Wine. Typical errors that only show up there: paths with a drive in options that are split at colons, open files that cannot be deleted, lists of signals from Qt, the order of timers.
 - **SideStore:** The `.ipa` of 0.1.0 was signed with the signing code of SideStore and a throwaway certificate, all hashes and the signature are right. SideStore appends the team identifier to the bundle identifier, so never compare with the compiled-in one on iOS.
 - **Stored session on phones:** `last-session.json` may be the only copy of unsaved moves. What cannot be restored is put aside as `last-session.aside-<n>.json`, never overwritten. The message about it and the entry „Aufgehobene Partien“ in „Partie laden“ open these games as unsaved.
 - **Former name:** `OldNameTakeover` copies settings and data of SchachAnalyse once, see `docs/architecture.md`. Remove it after a few releases. Tested only on Linux, open on Windows (registry) and macOS (preferences).
@@ -111,11 +113,15 @@ An independent agent without prior knowledge reviewed both branches on 2026-12-2
 ## Starting prompt for a new session
 
 ```text
-You are taking over OwlMate. First read .claude/CLAUDE.md, .claude/handover.md, .claude/handover.local.md, .claude/plan.md and .claude/ui-rules.md.
+You are taking over OwlMate (repo pauldoenicke/owlmate). First read .claude/CLAUDE.md, .claude/handover.md, .claude/handover.local.md, .claude/plan.md and .claude/ui-rules.md.
 
-Work through the list "Open topics" in .claude/handover.md in order. First check which of them are already done. Keep going on your own until you need something from me.
+First check the "Open topics" in .claude/handover.md: which of them are done? Then do the next work package of the order in the plan, at the moment number 22 (updates of the app).
 
-Ask me explicitly before you merge anything to main, import the ruleset, or change repo settings. For the app you are the orchestrator: one subagent per work package implements it, you review the diff and the tests.
+You are the orchestrator: work in a worktree of its own, one subagent implements, you read the diff and run all tests yourself, a second subagent without prior knowledge reviews. Every fixed bug gets a test that failed before. Tests by hand on devices go into work package 26, do not ask me for them in between.
+
+Before you start, tell me in a few sentences what you will build and ask me everything that is unclear, above all the open decisions of the user in the plan. After that, keep going on your own until you need something from me.
+
+Ask me explicitly before every merge to main, before changing repo settings, before downloading larger tools, and before starting package builds or a release.
 
 Answer in German and begin with a short overview: what is done, what comes next and what you need from me.
 ```
