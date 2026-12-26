@@ -774,11 +774,13 @@ void TestAnalysisView::everythingFits()
     const bool large = QList({QSize(1360, 860), QSize(375, 812), QSize(360, 640), QSize(812, 375)}).contains(size);
     for (const int textSize : large ? QList({100, 200}) : QList({100})) {
         app_->appearance()->setTextSize(textSize);
-        for (const char *tab : {"moves", "lines", "overview", "settings"}) {
-            const QByteArray where = QByteArray(tab) + ' ' + QByteArray::number(textSize);
+        // Below the board, where there is space for that, and instead of it
+        for (const auto &[tab, covers] : {std::pair("moves", false), std::pair("lines", false), std::pair("lines", true),
+                                          std::pair("overview", false), std::pair("overview", true), std::pair("settings", true)}) {
+            const QByteArray where = QByteArray(tab) + ' ' + QByteArray::number(textSize) + (covers ? " instead of the board" : "");
             const bool settingsShown = qstrcmp(tab, "settings") == 0;
             app_->window()->setProperty("view", settingsShown ? "analysisSettings" : "analysis");
-            app_->window()->setProperty("wantsOverview", qstrcmp(tab, "moves") != 0);
+            app_->window()->setProperty("wantsOverview", covers);
             page->setProperty("chosenTab", tab);
             app_->resize(size);
 
@@ -822,15 +824,25 @@ void TestAnalysisView::everythingFits()
 void TestAnalysisView::smallWindowsShowTheOverviewInsteadOfTheBoard()
 {
     analyze(kFinished, "mates");
-    app_->resize({360, 640});
-    QVERIFY(!app_->item("PanelTabs"));
-    // The last button, because the navigation has the same text
-    app_->click(app_->item("MoveControls")->childItems().constLast());
-    app_->window()->grabWindow();
-    QVERIFY(!app_->item("Board"));
-    QVERIFY(app_->item("GameOverview"));
-    press(Qt::Key_Back);
-    QVERIFY(app_->item("Board"));
+    for (const QSize size : {QSize(360, 560), QSize(480, 640)}) {
+        app_->resize(size);
+        QVERIFY(!app_->item("PanelTabs"));
+        // The last button, because the navigation has the same text
+        app_->click(app_->item("MoveControls")->childItems().constLast());
+        app_->window()->grabWindow();
+        QVERIFY(!app_->item("Board"));
+        // On an upright phone, the coach comes first.
+        if (size.width() < 480) {
+            QVERIFY(app_->item("CoachBubble"));
+            app_->click(app_->itemWithText("Übersicht"));
+            app_->window()->grabWindow();
+        }
+        QVERIFY(app_->item("GameOverview"));
+        press(Qt::Key_Back);
+        QVERIFY(app_->item("Board"));
+        app_->item("AnalysisPage")->setProperty("chosenTab", "moves");
+    }
+    app_->item("AnalysisPage")->setProperty("chosenTab", "overview");
 
     // A chosen move is shown on the board.
     app_->window()->setProperty("wantsOverview", true);

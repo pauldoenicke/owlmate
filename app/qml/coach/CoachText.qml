@@ -10,10 +10,15 @@ Item {
     required property list<coachWord> words
     property real pixelSize: Theme.px(15)
 
+    // Where a finger reaches the moves. May be larger than the text, for a single line.
+    property Item touchArea: root
+    // How far away the finger may be
+    property real reach: Theme.touchSize / 2
+
     // The move that a finger at this point means, also next to it
     function nearest(point: point): Item {
         let best = null;
-        let shortest = Theme.touchSize / 2;
+        let shortest = reach;
         for (let index = 0; index < repeater.count; ++index) {
             const link = (repeater.itemAt(index) as Word)?.link;
             if (!link)
@@ -76,7 +81,7 @@ Item {
                     function contains(point: point): bool {
                         if (MovePreview.touched) {
                             const inText = link.mapToItem(root, point.x, point.y);
-                            return root.contains(inText) && root.nearest(inText) === link;
+                            return root.touchArea.contains(root.touchArea.mapFromItem(link, point.x, point.y)) && root.nearest(inText) === link;
                         }
                         return point.x >= link.fingerMargin && point.x < link.width - link.fingerMargin
                             && point.y >= link.fingerMargin && point.y < link.height - link.fingerMargin;

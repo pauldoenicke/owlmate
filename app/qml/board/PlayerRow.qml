@@ -14,40 +14,72 @@ RowLayout {
     property bool compact: false
     // Only name and clock, if the board needs the height
     property bool dense: false
+    // Everything in one line, on an upright phone
+    property bool flat: false
 
-    readonly property int pieceSize: Theme.px(compact ? 14 : 16)
+    readonly property int pieceSize: Theme.px(compact || flat ? 14 : 16)
 
     spacing: 10
 
     Rectangle {
-        Layout.preferredWidth: root.dense ? 20 : root.compact ? 26 : 32
+        Layout.preferredWidth: root.dense || root.flat ? 20 : root.compact ? 26 : 32
         Layout.preferredHeight: Layout.preferredWidth
         radius: 6
         color: root.white ? Theme.whitePlayer : Theme.blackPlayer
         border.color: Theme.dim
     }
 
-    ColumnLayout {
+    GridLayout {
+        id: texts
+
         Layout.fillWidth: true
-        spacing: 1
+        Layout.minimumWidth: 0
+        // Otherwise a name on its own would limit the width and move to the middle.
+        Layout.maximumWidth: 10000
+        columns: root.flat ? 2 : 1
+        rowSpacing: 1
+        columnSpacing: 8
 
         AppText {
             Layout.fillWidth: true
+            Layout.alignment: Qt.AlignLeft
+            Layout.minimumWidth: root.flat ? Math.min(implicitWidth, Theme.px(80)) : 0
+            Layout.maximumWidth: root.flat ? Math.ceil(implicitWidth) : Infinity
             text: root.player.name
             font.weight: Font.Bold
             wrapMode: Text.NoWrap
+            // In one line with everything else, a long name becomes smaller before it is cut off.
+            fontSizeMode: root.flat ? Text.HorizontalFit : Text.FixedSize
+            minimumPixelSize: 12
+            verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }
         Row {
             id: details
 
+            // In one line, everything has to share the width. None of this depends on what is visible, otherwise it would flicker.
+            readonly property real ratingSpace: root.player.rating ? Math.min(rating.implicitWidth, Theme.px(56)) + spacing : 0
+            readonly property real advantageSpace: root.player.advantage > 0 ? advantage.implicitWidth + spacing : 0
+            readonly property int count: root.player.captured.length
+            readonly property real natural: root.pieceSize * 0.65
+            // Beside a long name, the captured pieces move closer together.
+            readonly property real step: !root.flat || count < 2 ? natural
+                : Math.min(natural, (width - ratingSpace - advantageSpace - 5 - root.pieceSize) / (count - 1))
+            readonly property real wanted: ratingSpace + advantageSpace + (count > 0 ? 5 + root.pieceSize + natural * (count - 1) : 0)
+            // With the pieces as close as they can still be told apart easily
+            readonly property real needed: ratingSpace + advantageSpace + (count > 0 ? 5 + root.pieceSize * (1 + 0.45 * (count - 1)) : 0)
+
             Layout.fillWidth: true
+            Layout.preferredWidth: root.flat ? wanted : -1
+            Layout.minimumWidth: root.flat ? Math.max(0, Math.min(needed, texts.width - Theme.px(80) - texts.columnSpacing)) : 0
             visible: !root.dense && (root.player.rating || root.player.captured.length > 0)
             spacing: 6
 
             AppText {
-                visible: text
-                width: Math.min(implicitWidth, details.width * 0.4)
+                id: rating
+
+                visible: text && (!root.flat || details.width >= details.advantageSpace + details.ratingSpace - details.spacing)
+                width: Math.min(implicitWidth, root.flat ? Theme.px(56) : details.width * 0.4)
                 elide: Text.ElideRight
                 height: root.pieceSize
                 verticalAlignment: Text.AlignVCenter
@@ -61,7 +93,8 @@ RowLayout {
             Rectangle {
                 Accessible.role: Accessible.StaticText
                 Accessible.name: qsTr("Geschlagen: %1").arg(root.player.capturedText)
-                visible: root.player.captured.length > 0
+                // Too close to each other, they cannot be told apart.
+                visible: details.count > 0 && details.step >= root.pieceSize * 0.25
                 width: pieces.width + 4
                 height: root.pieceSize
                 radius: 3
@@ -71,7 +104,7 @@ RowLayout {
                     id: pieces
 
                     x: 2
-                    spacing: -root.pieceSize * 0.35
+                    spacing: details.step - root.pieceSize
 
                     Repeater {
                         model: root.player.captured
@@ -87,9 +120,11 @@ RowLayout {
                 }
             }
             AppText {
+                id: advantage
+
                 height: root.pieceSize
                 verticalAlignment: Text.AlignVCenter
-                visible: root.player.advantage > 0
+                visible: root.player.advantage > 0 && (!root.flat || details.width >= details.advantageSpace - details.spacing)
                 text: "+" + root.player.advantage
                 color: Theme.dim
                 font.pixelSize: Theme.px(13)

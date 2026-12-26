@@ -12,6 +12,8 @@ RowLayout {
 
     // Behind the score
     property color plate: Theme.raised
+    // Where a finger plays the better move
+    property Item touchArea: root
 
     spacing: 10
 
@@ -36,6 +38,7 @@ RowLayout {
         BestMoveNote {
             Layout.fillWidth: true
             visible: BestMove.active
+            touchArea: root.touchArea
         }
         AppText {
             Layout.fillWidth: true
@@ -52,7 +55,7 @@ RowLayout {
     }
     AppText {
         // With little space, the name of the class is more important. The bar shows the number as well.
-        visible: text && root.width >= Theme.px(250)
+        visible: text && root.width >= Theme.px(270)
         text: GameAnalysis.position.scoreText
         font.weight: Font.ExtraBold
         padding: 3

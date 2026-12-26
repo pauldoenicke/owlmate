@@ -4,6 +4,11 @@ import QtQuick.Layouts
 
 // Says what the arrow on the board means, next to a small one that looks the same.
 RowLayout {
+    id: root
+
+    // Larger than the note, so that a finger hits its move easily
+    property Item touchArea: text
+
     spacing: 6
 
     Item {
@@ -26,7 +31,11 @@ RowLayout {
         }
     }
     CoachText {
+        id: text
+
         Layout.fillWidth: true
+        touchArea: root.touchArea
+        reach: touchArea === text ? Theme.touchSize / 2 : Theme.touchSize
         pixelSize: Theme.px(14)
         text: BestMove.text
         words: BestMove.words

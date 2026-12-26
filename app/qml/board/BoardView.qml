@@ -12,6 +12,8 @@ Item {
     property alias explainsBestMove: board.explainsBestMove
     property bool compact: false
     property bool dense: false
+    // Rows and bar as low as possible, although nothing is left out
+    property bool flat: false
 
     // Turned for a player, not by the user
     property bool turnedForPlayer: false
@@ -29,7 +31,7 @@ Item {
         turnedForPlayer = side === GameLoader.BlackSide;
     }
 
-    readonly property int rowHeight: Theme.px(dense ? 28 : compact ? 36 : 44)
+    readonly property int rowHeight: Theme.px(dense || flat ? 28 : compact ? 36 : 44)
 
     readonly property bool showsBar: AnalysisSettings.showsBar && !GameAnalysis.locked && !GameSession.live
     // On narrow windows the bar may lie above the board, if that leaves more space to the board.
@@ -37,7 +39,7 @@ Item {
     readonly property int boardBesideBar: sizeWithin(width - bar.implicitWidth - barGap, height - 2 * rowHeight)
     readonly property int boardBelowBar: sizeWithin(width, height - 2 * rowHeight - bar.implicitHeight - barGap)
     readonly property bool barLies: barMayLie && boardBelowBar > boardBesideBar
-    readonly property int barGap: 6
+    readonly property int barGap: flat ? 4 : 6
     // Height that the bar needs if the board is as wide as the view
     readonly property int barSpace: showsBar ? bar.implicitHeight + barGap : 0
     readonly property int boardSize: !showsBar ? sizeWithin(width, height - 2 * rowHeight) : barLies ? boardBelowBar : boardBesideBar
@@ -63,6 +65,7 @@ Item {
             height: root.rowHeight
             compact: root.compact
             dense: root.dense
+            flat: root.flat
             white: root.flipped
             player: white ? GameSession.white : GameSession.black
             clock: GameSession.live ? white ? FriendGame.whiteClock : FriendGame.blackClock : undefined
@@ -77,6 +80,7 @@ Item {
 
                 visible: root.showsBar
                 flipped: root.flipped
+                flat: root.flat
                 horizontal: root.barLies
                 x: root.barLies ? board.x : board.x - column.barWidth
                 width: root.barLies ? board.width : implicitWidth
@@ -96,6 +100,7 @@ Item {
             height: root.rowHeight
             compact: root.compact
             dense: root.dense
+            flat: root.flat
             white: !root.flipped
             player: white ? GameSession.white : GameSession.black
             clock: GameSession.live ? white ? FriendGame.whiteClock : FriendGame.blackClock : undefined
