@@ -25,9 +25,9 @@ GridLayout {
     readonly property bool roomy: !tight && !(savesRows && coversBoard) && height >= Theme.px(520)
     // Enough for the coach as well. Otherwise he has a tab.
     readonly property bool spacious: roomy && height >= Theme.px(640)
-    readonly property bool showsCoach: !locked && (spacious || tab === "coach")
+    readonly property bool showsCoach: !locked && (spacious || (tab === "coach" && bubble.height > 0))
     // What the arrow for the best move means is in view.
-    readonly property bool explainsBestMove: coachPanel.visible || verdict.visible || note.visible
+    readonly property bool explainsBestMove: coachPanel.visible || verdict.visible || status.explainsBestMove || note.visible
     // Moves only on their own if the rest has no space
     readonly property bool movesOnly: locked || (tight && !coversBoard)
     property string chosenTab: "moves"
@@ -138,12 +138,15 @@ GridLayout {
 
                 Layout.fillWidth: true
                 touchArea: verdictRow
+                keepsBetterMove: root.savesRows
                 visible: !root.spacious && (!status.visible || (root.roomy && GameAnalysis.position.valid))
             }
             AnalysisStatus {
                 id: status
 
                 Layout.fillWidth: true
+                compact: root.savesRows
+                touchArea: verdictRow
                 visible: needed && !(root.spacious && idle && !failed)
                 commands: root.commands
             }
@@ -235,9 +238,15 @@ GridLayout {
         BestMoveNote {
             id: note
 
+            // High enough for a finger, if two moves still fit below
+            readonly property bool high: root.savesRows && results.height >= Theme.touchSize + results.spacing + 2 * Theme.px(36)
+
             Layout.fillWidth: true
+            Layout.preferredHeight: high ? Math.max(Theme.touchSize, implicitHeight) : -1
+            touchArea: note
+            keepsBetterMove: root.savesRows
             // Nothing else says it, and there is still space for one move below.
-            visible: BestMove.active && !root.coversBoard && !coachPanel.visible && !verdict.visible
+            visible: wanted && !root.coversBoard && !coachPanel.visible && !verdict.visible && !status.explainsBestMove
                      && results.height >= implicitHeight + results.spacing + Math.max(Theme.touchSize, Theme.px(24))
         }
 
@@ -254,15 +263,28 @@ GridLayout {
                 offersBestMove: !root.roomy && !root.coversBoard
             }
         }
-        CoachBubble {
+        Item {
+            id: textSpace
+
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.tab === "coach" && !root.locked
-            fades: root.savesRows
-            brief: root.savesRows && !root.coversBoard
-            // Larger where a usual text still fits completely
-            textSize: root.savesRows && !root.tight && (root.coversBoard || root.height >= Theme.px(270)) ? 17 : 15
-            onEnlargeRequested: if (root.savesRows && !root.coversBoard) root.coverRequested()
+
+            CoachBubble {
+                id: bubble
+
+                // With very little space, only whole lines, or nothing. The button beside the tabs is always there.
+                readonly property int lines: Math.floor((textSpace.height + 1) / lineHeight)
+
+                width: parent.width
+                height: !root.savesRows || lines > 2 ? textSpace.height : lines * lineHeight
+                visible: height > 0
+                fades: root.savesRows && lines > 2
+                brief: root.savesRows && !root.coversBoard
+                // Larger where a usual text still fits completely
+                textSize: root.savesRows && !root.tight && (root.coversBoard || root.height >= Theme.px(270)) ? 17 : 15
+                onEnlargeRequested: if (root.savesRows && !root.coversBoard) root.coverRequested()
+            }
         }
         // The other steps are in the row of controls and in the text about the arrow.
         CoachButton {

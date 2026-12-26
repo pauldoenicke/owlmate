@@ -33,7 +33,8 @@ int searches = 0;
 bool twoVariations = false;
 
 // What the mode "scripted" answers. Its second argument is a file with one line for each position, separated by
-// tabs: the position as in the command, score, moves, and the score of the second variation if there is one.
+// tabs: the position as in the command, score, moves, and the score of the second variation if there is one. Instead of a
+// score, "hangs" and "crashes" say what happens at this position.
 struct Answer
 {
     string score;
@@ -76,6 +77,12 @@ void readScript(const char *path)
     scriptId = std::to_string(std::hash<string>()(all));
 }
 
+[[noreturn]] void hang()
+{
+    std::this_thread::sleep_for(std::chrono::hours(1));
+    std::exit(1);
+}
+
 // Nothing if the script does not know the position
 bool replyScripted(const string &position)
 {
@@ -83,16 +90,14 @@ bool replyScripted(const string &position)
     if (found == script.end())
         return false;
     const Answer &answer = found->second;
+    if (answer.score == "hangs")
+        hang();
+    if (answer.score == "crashes")
+        crash();
     reply("info depth 12 multipv 1 score " + answer.score + " pv " + answer.moves);
     if (twoVariations && !answer.second.empty())
         reply("info depth 12 multipv 2 score " + answer.second + " pv " + answer.moves);
     return true;
-}
-
-[[noreturn]] void hang()
-{
-    std::this_thread::sleep_for(std::chrono::hours(1));
-    std::exit(1);
 }
 
 void replyRubbish()

@@ -72,7 +72,8 @@ Item {
 
                 x: -fingerMargin
                 y: -fingerMargin
-                fingerMargin: Theme.touchSize / 2
+                // Qt asks the mask only for points inside of the item.
+                fingerMargin: root.reach
                 text: linkedMove.word.move
                 path: linkedMove.word.path
                 font.pixelSize: root.pixelSize

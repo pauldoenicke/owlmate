@@ -61,6 +61,12 @@ ApplicationWindow {
     property bool wantsOverview: false
     property bool choseMove: false
     readonly property bool coversBoard: wantsOverview && (content.tight || uprightPhone) && view === "analysis" && !GameAnalysis.locked
+    // After turning the phone or another view, the board comes back. Later, because a new size arrives in two steps.
+    onCoversBoardChanged: Qt.callLater(forgetOverview)
+    function forgetOverview() {
+        if (!coversBoard)
+            wantsOverview = false;
+    }
     onViewChanged: {
         if (view === "load")
             returnsToResults = false;

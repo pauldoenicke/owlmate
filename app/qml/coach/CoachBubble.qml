@@ -11,6 +11,7 @@ ScrollColumn {
     // Less text, for a small panel
     property bool brief: false
     property int textSize: 15
+    readonly property real lineHeight: line.implicitHeight
     readonly property bool cut: contentHeight > height + 1
 
     // A tap on a text that is not completely in view
@@ -72,6 +73,14 @@ ScrollColumn {
         text: root.explanation()
         font.pixelSize: Theme.px(root.textSize)
         color: Theme.dim
+    }
+    AppText {
+        id: line
+
+        parent: root
+        visible: false
+        text: "X"
+        font.pixelSize: Theme.px(root.textSize)
     }
     TapHandler {
         enabled: root.cut

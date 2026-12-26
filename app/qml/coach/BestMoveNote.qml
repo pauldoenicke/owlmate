@@ -8,10 +8,14 @@ RowLayout {
 
     // Larger than the note, so that a finger hits its move easily
     property Item touchArea: text
+    // The better move stays, also without the arrow. Where to go on is only said together with it.
+    property bool keepsBetterMove: false
+    readonly property bool wanted: BestMove.active || (keepsBetterMove && BestMove.kind === BestMove.Instead)
 
     spacing: 6
 
     Item {
+        visible: BestMove.shown
         implicitWidth: arrow.squareSize * 1.75
         implicitHeight: arrow.squareSize
         Accessible.ignored: true

@@ -25,6 +25,17 @@ constexpr int kGoodMove = 19; // 10. Nxb5
 // Height of a line in the fonts of iOS and Android
 constexpr double lineOfPhones(double pixelSize) { return 1.2 * pixelSize; }
 
+struct Phone
+{
+    QSize size;
+    // Covered by the system
+    int top;
+    int bottom;
+    int lines; // of the coach that have to fit
+};
+const QList<Phone> kPhones{{{440, 956}, 62, 34, 5}, {{430, 932}, 59, 34, 5}, {{393, 852}, 59, 34, 5},
+                           {{412, 915}, 52, 24, 5}, {{375, 812}, 50, 34, 4}, {{360, 800}, 24, 24, 4}};
+
 } // namespace
 
 class TestCoachPhone : public QObject
@@ -41,7 +52,12 @@ private slots:
     void everythingInReach_data() { addPhones(); }
     void everythingInReach();
     void controlsStayInPlace();
+    void nextStepsByTouch_data();
     void nextStepsByTouch();
+    void bestMoveStaysASecret();
+    void lockHidesEveryWay();
+    void drawingLeavesWholeLines();
+    void boardComesBack();
     void saysWhyThereIsNoKeyMove();
     void longTextCanBeEnlarged();
     void everyTabCanBeEnlarged();
@@ -55,18 +71,60 @@ private:
         QTest::addColumn<int>("top");
         QTest::addColumn<int>("bottom");
         QTest::addColumn<int>("lines");
-        QTest::newRow("440x956") << QSize(440, 956) << 62 << 34 << 5;
-        QTest::newRow("430x932") << QSize(430, 932) << 59 << 34 << 5;
-        QTest::newRow("393x852") << QSize(393, 852) << 59 << 34 << 5;
-        QTest::newRow("412x915") << QSize(412, 915) << 52 << 24 << 5;
-        QTest::newRow("375x812") << QSize(375, 812) << 50 << 34 << 4;
-        QTest::newRow("360x800") << QSize(360, 800) << 24 << 24 << 4;
+        for (const Phone &phone : kPhones)
+            QTest::addRow("%dx%d", phone.size.width(), phone.size.height()) << phone.size << phone.top << phone.bottom << phone.lines;
     }
     void resize(const QSize &size, int top, int bottom)
     {
         app_->resize(size);
         QQmlProperty(app_->window(), "SafeArea.additionalMargins", qmlContext(app_->window())).write(QVariant::fromValue(QMarginsF(0, top, 0, bottom)));
         draw();
+    }
+    // Until the analysis has come to this state
+    void analyze(const EngineScript &script, GameAnalysis::State state)
+    {
+        auto *analysis = app_->singleton<GameAnalysis>("GameAnalysis");
+        if (arguments_ != script.arguments()) {
+            arguments_ = script.arguments();
+            analysis->setLocked(true); // ends the engine, the next one starts with the new script
+            analysis->setLocked(false);
+        }
+        app_->singleton<AnalysisSettings>("AnalysisSettings")->setThreads(1); // one engine and a known order
+        app_->session()->markSaved();
+        app_->session()->setGame(opera_.game);
+        analysis->start();
+        const auto rated = [&] { return analysis->moves()->at(kWeakMove).moveClass == MoveEvaluation::Mistake; };
+        QVERIFY(AppWindow::waitUntil([&] { return rated() && (state == GameAnalysis::Paused || analysis->state() == state); }));
+        if (state == GameAnalysis::Paused)
+            analysis->pause();
+        QCOMPARE(analysis->state(), state);
+    }
+    // Where a finger hits the link, around its middle and without everything that lies above
+    QRect fingerArea(QQuickItem *link)
+    {
+        const QPoint center = AppWindow::center(link);
+        const auto hits = [&](const QPoint &point) {
+            // Qt asks a mask only for points inside of the item.
+            if (!AppWindow::area(link).contains(point) || !link->contains(link->mapFromScene(point)))
+                return false;
+            QList<QQuickItem *> open{app_->window()->contentItem()};
+            while (!open.isEmpty()) {
+                QQuickItem *item = open.takeLast();
+                if (!item->isVisible())
+                    continue;
+                if (item != link && item->inherits("QQuickAbstractButton") && item->contains(item->mapFromScene(point)))
+                    return false;
+                open += item->childItems();
+            }
+            return true;
+        };
+        const auto reach = [&](const QPoint &step) {
+            QPoint point = center;
+            while (hits(point + step))
+                point += step;
+            return point;
+        };
+        return QRect(QPoint(reach({-1, 0}).x(), reach({0, -1}).y()), QPoint(reach({1, 0}).x(), reach({0, 1}).y()));
     }
     void draw() { app_->window()->grabWindow(); }
     void setTab(const char *tab) { app_->item("AnalysisPage")->setProperty("chosenTab", tab); draw(); }
@@ -161,11 +219,7 @@ void TestCoachPhone::init()
     app_->appearance()->setTextSize(100);
     app_->singleton<BestMove>("BestMove")->setShown(true);
     app_->singleton<AnalysisSettings>("AnalysisSettings")->reset();
-    app_->session()->markSaved();
-    app_->session()->setGame(opera_.game);
-    auto *analysis = app_->singleton<GameAnalysis>("GameAnalysis");
-    analysis->start();
-    QVERIFY(AppWindow::waitUntil([&] { return analysis->state() == GameAnalysis::Finished; }));
+    analyze(script_, GameAnalysis::Finished);
     app_->window()->setProperty("view", "analysis");
     app_->window()->setProperty("wantsOverview", false);
     app_->item("AnalysisPage")->property("commands").value<QObject *>()->property("draw").value<QObject *>()->setProperty("checked", false);
@@ -282,31 +336,163 @@ void TestCoachPhone::controlsStayInPlace()
     }
 }
 
+void TestCoachPhone::nextStepsByTouch_data()
+{
+    QTest::addColumn<QString>("fault"); // of the engine, long after the weak move
+    QTest::addColumn<GameAnalysis::State>("state");
+    QTest::newRow("finished") << "" << GameAnalysis::Finished;
+    QTest::newRow("running") << "hangs" << GameAnalysis::Running;
+    QTest::newRow("paused") << "hangs" << GameAnalysis::Paused;
+    QTest::newRow("failed") << "crashes" << GameAnalysis::Failed;
+}
+
 void TestCoachPhone::nextStepsByTouch()
 {
-    const int weak = app_->session()->currentNode();
-    QQuickItem *note = app_->item("BestMoveNote");
-    QVERIFY(note);
-    QQuickItem *link = allIn(note, "MoveLink").value(0);
-    QVERIFY(link);
-    // At least 44 pixels for the finger, although the line is much lower
-    const QPoint center = AppWindow::center(link);
-    const double top = AppWindow::area(control("Besten Zug ausblenden")).top();
-    for (const QPoint point : {center, QPoint(center.x(), int(top) + 2), QPoint(center.x(), int(top) + 42), center - QPoint(30, 0), center + QPoint(30, 0)}) {
-        goToPly(kWeakMove);
-        tap(point);
-        QCOMPARE(app_->session()->lastMove(), "9… Kd8");
+    QFETCH(QString, fault);
+    QFETCH(GameAnalysis::State, state);
+    EngineScript script;
+    script.add(opera_);
+    if (!fault.isEmpty())
+        script.addFault(opera_.game, 5, qPrintable(fault)); // The analysis runs backwards.
+    analyze(script, state);
+    const int weak = static_cast<int>(opera_.game.mainLine()[kWeakMove]);
+    QList<Phone> phones = kPhones;
+    phones << Phone{{360, 640}, 0, 0, 0};
+    for (const Phone &phone : phones) {
+        resize(phone.size, phone.top, phone.bottom);
+        for (const bool arrow : {true, false}) {
+            app_->singleton<BestMove>("BestMove")->setShown(arrow);
+            for (const char *tab : {"coach", "moves"}) {
+                setTab(tab);
+                goToPly(kWeakMove);
+                const QByteArray where = QByteArray::number(phone.size.width()) + 'x' + QByteArray::number(phone.size.height()) + ' ' + tab
+                    + (arrow ? "" : " without the arrow");
+                QCOMPARE(app_->singleton<GameAnalysis>("GameAnalysis")->state(), state);
+                if (qstrcmp(tab, "moves") == 0) // The coach has an arrow of his own.
+                    QCOMPARE(allIn(app_->item("Board"), "BoardArrow").isEmpty(), !arrow);
+                QQuickItem *note = app_->item("BestMoveNote");
+                QVERIFY2(note, where);
+                QQuickItem *link = allIn(note, "MoveLink").value(0);
+                QVERIFY2(link, where);
+                tap(link); // From now on, it is a finger.
+                QCOMPARE(app_->session()->lastMove(), "9… Kd8");
+                goToPly(kWeakMove);
+                note = app_->item("BestMoveNote");
+                link = allIn(note, "MoveLink").value(0);
+                const QRect area = fingerArea(link);
+                QVERIFY2(area.width() >= 44 && area.height() >= 44,
+                         where + ": " + QByteArray::number(area.width()) + " x " + QByteArray::number(area.height()));
+                const int middle = AppWindow::center(link).x();
+                for (const int y : {area.top(), area.bottom()}) {
+                    goToPly(kWeakMove);
+                    tap({middle, y});
+                    QVERIFY2(app_->session()->lastMove() == "9… Kd8", where + " at " + QByteArray::number(y) + " of "
+                             + QByteArray::number(area.top()) + " to " + QByteArray::number(area.bottom()));
+                }
+                if (qstrcmp(tab, "coach") != 0)
+                    continue;
+                // The way back is there without any search.
+                QQuickItem *back = control("Zurück zur Partie");
+                QVERIFY2(back, where);
+                QVERIFY2(back->height() >= 44, where);
+                QVERIFY2(!AppWindow::area(back).intersects(AppWindow::area(app_->item("MoveControls"))), where);
+                if (app_->item("CoachBubble"))
+                    QVERIFY2(AppWindow::area(app_->item("CoachBubble")).bottom() <= AppWindow::area(back).top(), where);
+                tap(back);
+                QCOMPARE(app_->session()->currentNode(), weak);
+                QVERIFY(!control("Zurück zur Partie"));
+            }
+        }
     }
-    // The way back is there without any search.
-    QQuickItem *back = control("Zurück zur Partie");
-    QVERIFY(back);
-    QVERIFY(back->height() >= 44);
-    const QList<QRectF> explanation = lines();
-    QVERIFY(!explanation.isEmpty());
-    QVERIFY(explanation.constLast().bottom() <= AppWindow::area(back).top());
-    tap(back);
-    QCOMPARE(app_->session()->currentNode(), weak);
-    QVERIFY(!control("Zurück zur Partie"));
+}
+
+// Where to go on would give away the best move, so it belongs to the arrow.
+void TestCoachPhone::bestMoveStaysASecret()
+{
+    goToPly(kGoodMove);
+    QVERIFY(app_->item("BestMoveNote"));
+    app_->singleton<BestMove>("BestMove")->setShown(false);
+    draw();
+    QVERIFY(!app_->item("BestMoveNote"));
+}
+
+void TestCoachPhone::lockHidesEveryWay()
+{
+    auto *analysis = app_->singleton<GameAnalysis>("GameAnalysis");
+    const auto unlock = qScopeGuard([&] { analysis->setLocked(false); });
+    for (const bool arrow : {true, false}) {
+        analysis->setLocked(false);
+        analyze(script_, GameAnalysis::Finished);
+        app_->singleton<BestMove>("BestMove")->setShown(arrow);
+        for (const Phone &phone : kPhones) {
+            analysis->setLocked(false);
+            analyze(script_, GameAnalysis::Finished);
+            resize(phone.size, phone.top, phone.bottom);
+            goToPly(kWeakMove);
+            QVERIFY(app_->item("BestMoveNote"));
+            app_->window()->setProperty("wantsOverview", true);
+            analysis->setLocked(true);
+            for (const char *tab : {"coach", "moves", "lines", "overview"}) {
+                setTab(tab);
+                for (const char *type : {"BestMoveNote", "CoachBubble", "CoachText", "CoachButton", "MoveLink", "BoardArrow", "KeyMoveButton", "PanelTabs"})
+                    QVERIFY2(!app_->item(type), type);
+                for (const char *name : {"Statt des Bretts zeigen", "Coach und Analyse", "Nächster Schlüsselzug"})
+                    QVERIFY2(!control(name), name);
+                QVERIFY(app_->item("Board"));
+            }
+        }
+    }
+}
+
+// The tools need a row of their own. What is left of the text is not cut through.
+void TestCoachPhone::drawingLeavesWholeLines()
+{
+    QList<Phone> phones = kPhones;
+    phones << Phone{{360, 640}, 0, 0, 0} << Phone{{360, 800}, 0, 0, 0};
+    for (const int textSize : {100, 125, 150, 200}) {
+        app_->appearance()->setTextSize(textSize);
+        for (const Phone &phone : phones) {
+            resize(phone.size, phone.top, phone.bottom);
+            goToPly(kWeakMove);
+            app_->item("AnalysisPage")->property("commands").value<QObject *>()->property("draw").value<QObject *>()->setProperty("checked", true);
+            draw();
+            const QByteArray where = QByteArray::number(phone.size.width()) + 'x' + QByteArray::number(phone.size.height()) + ' '
+                + QByteArray::number(textSize) + " %";
+            // Without the tabs, a button in the row of controls leads to him.
+            QVERIFY2(control("Statt des Bretts zeigen") || control("Coach und Analyse"), where);
+            QQuickItem *bubble = app_->item("CoachBubble");
+            if (!bubble)
+                continue;
+            const QRectF view = AppWindow::area(bubble).adjusted(0, -1, 0, 1);
+            const QList<QRectF> all = lines();
+            QVERIFY2(view.contains(QRectF(view.left(), all.constFirst().top(), 1, all.constFirst().height())), where);
+            const bool cutsThrough = std::ranges::any_of(all, [&](const QRectF &line) { return line.top() < view.bottom() - 2 && line.bottom() > view.bottom(); });
+            QVERIFY2(!cutsThrough || (isFading() && bubble->height() > 2 * all.constFirst().height()), where + ' ' + QByteArray::number(bubble->height()));
+        }
+    }
+}
+
+void TestCoachPhone::boardComesBack()
+{
+    const auto enlarge = [this] {
+        tap(control("Statt des Bretts zeigen"));
+        QVERIFY(!app_->item("Board"));
+    };
+    enlarge();
+    resize({956, 440}, 0, 21);
+    QVERIFY(app_->item("Board"));
+    QCoreApplication::processEvents();
+    resize({440, 956}, 62, 34);
+    QVERIFY(app_->item("Board"));
+    enlarge();
+    for (const char *view : {"appearance", "analysisSettings", "load"}) {
+        app_->window()->setProperty("view", view);
+        QCoreApplication::processEvents();
+        app_->window()->setProperty("view", "analysis");
+        draw();
+        QVERIFY2(app_->item("Board"), view);
+        enlarge();
+    }
 }
 
 void TestCoachPhone::saysWhyThereIsNoKeyMove()

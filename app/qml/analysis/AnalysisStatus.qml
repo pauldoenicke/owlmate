@@ -7,6 +7,11 @@ ColumnLayout {
     id: root
 
     required property Commands commands
+    // On an upright phone: as low as possible, and with the note about the best move, because it takes the place of the verdict
+    property bool compact: false
+    // Where a finger plays the better move
+    property Item touchArea: root
+    readonly property bool explainsBestMove: visible && compact && (progress.visible || failure.visible)
     readonly property bool idle: GameAnalysis.state === GameAnalysis.Idle
     readonly property bool failed: GameAnalysis.errorText
     // There is something to start or to wait for. A single position needs no progress.
@@ -22,28 +27,55 @@ ColumnLayout {
         primary: true
         action: root.commands.analyze
     }
-    AppText {
-        Layout.fillWidth: true
+    RowLayout {
+        id: failure
+
+        Layout.fillHeight: false
         visible: root.failed
-        text: GameAnalysis.errorText
-        color: Theme.warning
-        font.pixelSize: Theme.px(14)
-        Accessible.role: Accessible.AlertMessage
-        Accessible.name: text
+        spacing: 10
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+
+            AppText {
+                Layout.fillWidth: true
+                text: GameAnalysis.errorText
+                color: Theme.warning
+                font.pixelSize: Theme.px(14)
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
+            BestMoveNote {
+                Layout.fillWidth: true
+                visible: root.compact && wanted
+                keepsBetterMove: true
+                touchArea: root.touchArea
+            }
+        }
+        IconButton {
+            Layout.alignment: Qt.AlignTop
+            visible: root.compact && GameAnalysis.possible
+            text: qsTr("Erneut versuchen")
+            icon.source: "qrc:/icons/analysis/retry.svg"
+            onClicked: GameAnalysis.retry()
+        }
     }
     AppButton {
         Layout.fillWidth: true
-        visible: root.failed && GameAnalysis.possible
+        visible: root.failed && GameAnalysis.possible && !root.compact
         text: qsTr("Erneut versuchen")
         onClicked: GameAnalysis.retry()
     }
     RowLayout {
+        id: progress
+
         visible: [GameAnalysis.Running, GameAnalysis.Paused].includes(GameAnalysis.state)
         spacing: 10
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: 5
+            spacing: root.compact ? 2 : 5
 
             AppText {
                 Layout.fillWidth: true
@@ -61,6 +93,12 @@ ColumnLayout {
                 Layout.fillWidth: true
                 value: GameAnalysis.download >= 0 ? GameAnalysis.download : GameAnalysis.progress
                 Accessible.name: qsTr("Fortschritt der Analyse")
+            }
+            BestMoveNote {
+                Layout.fillWidth: true
+                visible: root.compact && wanted
+                keepsBetterMove: true
+                touchArea: root.touchArea
             }
         }
         IconButton {

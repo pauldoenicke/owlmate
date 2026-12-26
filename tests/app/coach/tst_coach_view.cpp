@@ -1413,8 +1413,12 @@ void TestCoachView::checkSpace(const QSize &size, int textSize)
             app_->window()->setProperty("wantsOverview", covers); // Another position leads back to the board.
             draw();
             QQuickItem *bubble = app_->item("CoachBubble");
-            if (!covers && !bubble)
-                continue; // no space for him below the board
+            // In these arrangements, there is only space for the moves.
+            const bool movesOnly = textSize == 100 ? size == QSize(480, 640) : size != QSize(375, 812) && size != QSize(360, 800);
+            if (!covers && movesOnly) {
+                QVERIFY2(!bubble, where);
+                continue;
+            }
             QVERIFY2(bubble, where);
             // Two lines at least, the rest scrolls.
             QVERIFY2(bubble->height() >= 40, where + QByteArray::number(bubble->height()));

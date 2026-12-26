@@ -65,6 +65,8 @@ RowLayout {
             // Beside a long name, the captured pieces move closer together.
             readonly property real step: !root.flat || count < 2 ? natural
                 : Math.min(natural, (width - ratingSpace - advantageSpace - 5 - root.pieceSize) / (count - 1))
+            // Not even one of them fits beside the rest, for example with large text and a clock.
+            readonly property bool crowded: root.flat && width < ratingSpace + advantageSpace + 4 + root.pieceSize
             readonly property real wanted: ratingSpace + advantageSpace + (count > 0 ? 5 + root.pieceSize + natural * (count - 1) : 0)
             // With the pieces as close as they can still be told apart easily
             readonly property real needed: ratingSpace + advantageSpace + (count > 0 ? 5 + root.pieceSize * (1 + 0.45 * (count - 1)) : 0)
@@ -94,7 +96,7 @@ RowLayout {
                 Accessible.role: Accessible.StaticText
                 Accessible.name: qsTr("Geschlagen: %1").arg(root.player.capturedText)
                 // Too close to each other, they cannot be told apart.
-                visible: details.count > 0 && details.step >= root.pieceSize * 0.25
+                visible: details.count > 0 && !details.crowded && details.step >= root.pieceSize * 0.25
                 width: pieces.width + 4
                 height: root.pieceSize
                 radius: 3

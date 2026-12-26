@@ -396,12 +396,12 @@ A further engine needs about 50 MB on desktop systems, where all processes share
 
 The pixels are multiplied by the text size. On an upright phone, three rows of buttons and a few lines of text are enough for the four tabs, see below. The evaluation bar stands beside the board. On narrow windows it lies above it if the board would become smaller otherwise.
 
-**Upright phones:** The board takes the whole width, so every row below it counts. `uprightPhone` in `Main.qml` is true below 480 pixels of width. No touch area gets smaller, only rows and gaps disappear:
+**Upright phones:** The board takes the whole width, so every row below it counts. `uprightPhone` in `Main.qml` is true below 480 pixels of width, also in a narrow browser window. A device with a wider display, such as an open foldable or a tablet, keeps the usual rows even if it is held upright. No touch area gets smaller, only rows and gaps disappear:
 
 - The rows of the players have one line, with the captured pieces beside the name (`flat`). The panel reaches to the edges of the display and to the navigation.
-- There is only one row of controls. It has a button for the next key move, and back and forward stay in the same place in every tab. The better move is the link in "Besser war …": the whole row reacts to a finger there. "Zurück zur Partie" only appears while a move is tried out.
-- A usual text of the coach fits completely. Where there is enough space for that, it is larger. A longer one fades out at the edge.
-- The button beside the tabs shows the current tab instead of the board (`coversBoard`), and so does a tap on a text of the coach that does not fit. Every way back closes that first. Choosing a move does, too.
+- There is only one row of controls. It has a button for the next key move, and back and forward stay in the same place in every tab. The better move is the link in "Besser war …": the whole row reacts to a finger there. While the analysis runs, is paused or has failed, `AnalysisStatus` shows the same link. It stays when the arrow is switched off, "Am besten ist …" does not, because it would give away the best move. "Zurück zur Partie" only appears while a move is tried out.
+- A usual text of the coach fits completely. Where there is enough space for that, it is larger. A longer one fades out at the edge. With the tools for drawing in a small window, only whole lines are left, or nothing but the button beside the tabs.
+- The button beside the tabs shows the current tab instead of the board (`coversBoard`), and so does a tap on a text of the coach that does not fit. Every way back closes that first. Choosing a move, turning the phone and opening another view do, too.
 - With large text or in a very small window, only the moves fit. Then a button in the row of controls leads directly to the coach.
 
 `tst_coach_phone` checks the lines of text and that everything can be reached with a finger, in six sizes with the areas that the system covers.

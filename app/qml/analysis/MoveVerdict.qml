@@ -14,6 +14,7 @@ RowLayout {
     property color plate: Theme.raised
     // Where a finger plays the better move
     property Item touchArea: root
+    property alias keepsBetterMove: note.keepsBetterMove
 
     spacing: 10
 
@@ -36,13 +37,15 @@ RowLayout {
             minimumPixelSize: 11
         }
         BestMoveNote {
+            id: note
+
             Layout.fillWidth: true
-            visible: BestMove.active
+            visible: wanted
             touchArea: root.touchArea
         }
         AppText {
             Layout.fillWidth: true
-            visible: text && !BestMove.active
+            visible: text && !note.wanted
             text: GameAnalysis.openingName
             color: Theme.dim
             font.pixelSize: Theme.px(14)
