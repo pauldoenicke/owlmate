@@ -1,6 +1,6 @@
 # Plan
 
-**Status:** Implementation approved on 2026-12-22. Work packages 1 to 11 and 13 are implemented, the app has its final name OwlMate. Release 0.2.0 is published. Next is work package 22. Everything else about the status is in the [handover](handover.md).
+**Status:** Implementation approved on 2026-12-22. Work packages 1 to 11, 13 and 22 are implemented, the app has its final name OwlMate. Release 0.2.0 is published. Next is a small pull request for build provenance (see work package 22), then work package 12. Everything else about the status is in the [handover](handover.md).
 
 ## Goal
 
@@ -245,10 +245,11 @@ After work package 1, work packages 2 and 3 can run in parallel, after work pack
 | iPhone | Apps cannot update themselves there. Only a message with a link to the release |
 | Browser | Nothing to install, the page is always the published version |
 
-- **Safe:** Only https and only the hosts of GitHub, limits for size and time, no installation with a wrong or missing checksum. File and checksum both come from GitHub, so without more, a taken over account would not be noticed. A signature with a key of our own, made on the computer of the maintainer, means that a release replaced after the signature is refused, see the decision below. A gap stays: the packages are built and published on GitHub before they are signed. Whoever replaces them together with `SHA256SUMS` in between, while the tag still names the right commit on `main`, is not noticed by `scripts/sign-release.sh`, and the maintainer signs the replaced files. Build provenance attestations could close it, open for a decision of the user.
+- **Safe:** Only https and only the hosts of GitHub, limits for size and time, no installation with a wrong or missing checksum. File and checksum both come from GitHub, so without more, a taken over account would not be noticed. A signature with a key of our own, made on the computer of the maintainer, means that a release replaced after the signature is refused, see the decision below. A gap stays: the packages are built and published on GitHub before they are signed. Whoever replaces them together with `SHA256SUMS` in between, while the tag still names the right commit on `main`, is not noticed by `scripts/sign-release.sh`, and the maintainer signs the replaced files. Build provenance attestations narrow it, see the decision below. They do not help against code that an attacker brings to `main` himself, so the maintainer looks at the commit that the script shows before signing.
 - **Nothing gets lost:** never during a game against a friend or a presentation, unsaved games are asked about first, settings and games stay. If the new version does not start, the old one can be used again.
 - **Reuse:** list of releases, download and checksum from `engine/update/`, made general instead of copied: they are in `releases/` now.
 - [x] Decision of the user: own key, kept only by the user, signs SHA256SUMS locally. ECDSA P-256 with SHA-256, checked with Mbed TLS. The public key goes to `packaging/release-signing-key.pub`, the steps are in `docs/building.md`.
+- [x] Decision of the user (2026-12-26): build provenance attestations in a small pull request of its own after this work package. `release.yml` attests every package with `actions/attest-build-provenance`, and `scripts/sign-release.sh` checks each file with `gh attestation verify` before it signs.
 - **State:** implemented. Open: the user creates the key and commits the public key, signs the first release, and the points in work package 26.
 
 **Puzzles (work package 23)**
