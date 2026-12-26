@@ -110,17 +110,17 @@ set(qml_files
   qml/settings/ChoiceButton.qml
   qml/settings/ChoiceTile.qml
   qml/settings/ColorRow.qml
+  qml/settings/ConfirmQuestion.qml
+  qml/settings/DailyCheckQuestion.qml
   qml/settings/ThemeTile.qml
   qml/theme/Backdrop.qml
   qml/theme/Theme.qml
 )
 if(ENGINE_UPDATES)
   list(APPEND qml_files
-    qml/stockfish/DailyCheckQuestion.qml
     qml/stockfish/InstalledVersion.qml
     qml/stockfish/StockfishLink.qml
     qml/stockfish/StockfishPage.qml
-    qml/stockfish/StockfishQuestion.qml
     qml/stockfish/UpdateStatus.qml
   )
   set(update_sources
@@ -129,6 +129,48 @@ if(ENGINE_UPDATES)
     src/stockfish/update_error_text.cpp
     src/stockfish/update_error_text.h
   )
+endif()
+if(APP_UPDATES)
+  list(APPEND qml_files
+    qml/update/AppUpdateLink.qml
+    qml/update/AppUpdatePage.qml
+    qml/update/UpdateNotice.qml
+  )
+  list(APPEND update_sources
+    src/update/app_installer.h
+    src/update/app_release.cpp
+    src/update/app_release.h
+    src/update/app_update_error_text.cpp
+    src/update/app_update_error_text.h
+    src/update/app_update_settings.cpp
+    src/update/app_update_settings.h
+    src/update/app_updater.cpp
+    src/update/app_updater.h
+    src/update/app_updates.cpp
+    src/update/app_updates.h
+    src/update/app_version.cpp
+    src/update/app_version.h
+    src/update/appimage_installer.cpp
+    src/update/appimage_installer.h
+    src/update/copied_package.cpp
+    src/update/copied_package.h
+    src/update/create_installer.cpp
+    src/update/daily_check.cpp
+    src/update/daily_check.h
+    src/update/installer_start.cpp
+    src/update/installer_start.h
+    src/update/mac_installer.cpp
+    src/update/mac_installer.h
+    src/update/release_verification.cpp
+    src/update/release_verification.h
+    src/update/replace_and_restart.cpp
+    src/update/replace_and_restart.h
+    src/update/update_start.cpp
+    src/update/update_start.h
+  )
+  if(ANDROID)
+    list(APPEND update_sources src/update/android_installer.cpp src/update/android_installer.h)
+  endif()
 endif()
 if(ANDROID)
   set(phone_sources src/load/android_intents.cpp src/load/android_intents.h
@@ -387,6 +429,21 @@ if(ENGINE_UPDATES)
   target_compile_definitions(OwlMateUi PRIVATE ENGINE_UPDATES)
   target_include_directories(OwlMateUi PRIVATE src/stockfish)
   target_link_libraries(OwlMateUi PUBLIC OwlMateEngineUpdate)
+endif()
+if(APP_UPDATES)
+  target_compile_definitions(OwlMateUi PRIVATE APP_UPDATES)
+  target_include_directories(OwlMateUi PRIVATE src/update)
+  target_link_libraries(OwlMateUi PUBLIC OwlMateReleases)
+  # Releases are signed with a key that only the maintainer has, see docs/building.md. Without its public part, the app
+  # installs no new version and only links to the page of the release.
+  set(signing_key "${PROJECT_SOURCE_DIR}/packaging/release-signing-key.pub")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/packaging")
+  if(EXISTS "${signing_key}")
+    set_source_files_properties("${signing_key}" PROPERTIES QT_RESOURCE_ALIAS signing-key.pem)
+    qt_add_resources(OwlMateUi signing_key PREFIX /release FILES "${signing_key}")
+  else()
+    message(STATUS "No key for releases in packaging/: the app will install no new version by itself.")
+  endif()
 endif()
 if(EMSCRIPTEN)
   # Offers files as a download. Qt has no public function for that outside of Qt Widgets.

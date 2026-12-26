@@ -23,14 +23,6 @@ const auto kDownloadStart = QStringLiteral("download-");
 const auto kUnpackedStart = QStringLiteral("unpacked-");
 const auto kRemovedStart = QStringLiteral("removed-");
 
-QUrl address(const QUrl &server, const QString &path, const QString &query = {})
-{
-    QUrl url = server;
-    url.setPath(u'/' + path);
-    url.setQuery(query);
-    return url;
-}
-
 QString uniqueName(const QString &start)
 {
     return start + QUuid::createUuid().toString(QUuid::Id128).first(12);
@@ -99,7 +91,7 @@ void EngineUpdater::check()
     list_.setData({});
     list_.open(QIODevice::WriteOnly);
     // Previews are listed as well, but there is only one at a time.
-    transfer_.get(address(settings_.api, QStringLiteral("repos/%1/releases").arg(kProjectPath), QStringLiteral("per_page=20")),
+    transfer_.get(GitHubServers::address(settings_.api, QStringLiteral("repos/%1/releases").arg(kProjectPath), QStringLiteral("per_page=20")),
                   {settings_.api}, &list_, kMaxListBytes);
 }
 
@@ -231,7 +223,7 @@ void EngineUpdater::download()
         return;
     }
     const QString file = settings_.fileName + settings_.fileExtension;
-    transfer_.resume(address(settings_.site, QStringLiteral("%1/releases/download/sf_%2/%3").arg(kProjectPath, release_.version, file)),
+    transfer_.resume(GitHubServers::address(settings_.site, QStringLiteral("%1/releases/download/sf_%2/%3").arg(kProjectPath, release_.version, file)),
                      QList<QUrl>{settings_.site} + settings_.storage, &archive_, release_.size);
 }
 

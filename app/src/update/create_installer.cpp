@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "update/app_installer.h"
+#include "update/app_update_settings.h"
+#include "update/installer_start.h"
+
+#if defined(Q_OS_ANDROID)
+#include "update/android_installer.h"
+#elif defined(Q_OS_MACOS)
+#include "update/mac_installer.h"
+
+#include <QDesktopServices>
+#include <QUrl>
+#elif defined(Q_OS_LINUX)
+#include "update/appimage_installer.h"
+#endif
+
+#include <chrono>
+
+namespace {
+
+[[maybe_unused]] constexpr std::chrono::seconds kStartTimeout{30};
+
+} // namespace
+
+AppInstaller *createAppInstaller(QObject *parent)
+{
+#if defined(Q_OS_ANDROID)
+    return new AndroidInstaller(parent);
+#elif defined(Q_OS_IOS)
+    return new PageOnly(ManualReason::NotPossible, parent);
+#elif defined(Q_OS_MACOS)
+    MacInstaller::Tools tools;
+    tools.open = [](const QString &file) { return QDesktopServices::openUrl(QUrl::fromLocalFile(file)); };
+    return new MacInstaller(MacInstaller::runningBundle(), appUpdateFolder(), kStartTimeout, tools, parent);
+#elif defined(Q_OS_WIN)
+    return new InstallerStart({}, parent);
+#elif defined(Q_OS_LINUX)
+    return new AppImageInstaller(qEnvironmentVariable("APPIMAGE"), appUpdateFolder(), kStartTimeout, parent);
+#else
+    return new PageOnly(ManualReason::NotPackaged, parent);
+#endif
+}

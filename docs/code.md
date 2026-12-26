@@ -40,6 +40,17 @@
 | `src/analysis/analysis_settings.*` | `AnalysisSettings`: bar, number of variations, choice of the key moves, threads, memory, choice of Stockfish and the way back to the bundled one |
 | `src/stockfish/stockfish_versions.*` | `StockfishVersions`: search, installation and removal of versions for the user interface, daily search, lock. Desktop only, like everything in this folder |
 | `src/stockfish/update_error_text.*` | Explains every `UpdateError` and what the user can do |
+| `src/update/app_updates.*` | `AppUpdates`: search, download and installation of new versions of the app for QML, daily search, notice, block during a game against a friend or a presentation. Not in the browser, like everything in this folder |
+| `src/update/app_updater.*` | `AppUpdater`: finds the newest release, loads `SHA256SUMS`, its signature and the file, checks them and keeps the file in `app-update/` |
+| `src/update/app_release.*`, `src/update/app_version.*` | Which release is offered and which of its files fits this system, comparison of versions |
+| `src/update/app_update_settings.*` | Servers, limits, running version and the compiled public key, replaced by the tests |
+| `src/update/release_verification.*` | Decides about signature, line in `SHA256SUMS` and `digest` before anything is loaded |
+| `src/update/app_update_error_text.*` | Explains every error in German |
+| `src/update/daily_check.*` | `DailyCheck`: question, switch and time of the last search, also for Stockfish |
+| `src/update/app_installer.h`, `create_installer.cpp` | Interface `AppInstaller` and the one for this system |
+| `src/update/appimage_installer.*`, `mac_installer.*`, `installer_start.*`, `android_installer.*` | Linux, macOS, Windows and Android. `PageOnly` for the iPhone |
+| `src/update/replace_and_restart.*`, `update_start.*` | Replaces the running version, starts the new one and puts the old one back if it does not report its start |
+| `src/update/copied_package.*` | Copies a file and checks the copy, in a thread of its own |
 | `src/analysis/engine_provider.h` | Where the engines come from and what they may use, replaced by the tests |
 | `src/analysis/engine_result.*` | Converts between the types of `core/` and `engine/` |
 | `src/analysis/engine_error_text.*` | Explains errors of the engine in German |
@@ -269,14 +280,12 @@ If a move in the main line cannot be read, `readPgn()` leaves out the game. In a
 | `uci/installed_engines.*` | Location of the versions that the user has added |
 | `update/engine_updater.*` | `EngineUpdater`: looks for releases, installs and removes versions, one thing at a time |
 | `update/update_settings.h` | Servers and limits, replaced by the tests |
-| `update/release.*` | Reads the list of releases, names and pages of a release |
-| `update/http_transfer.*` | Downloads from known servers, continues incomplete files |
+| `update/release.*` | Chooses the newest release of Stockfish, names and pages of a release |
 | `update/verified_archive.*` | Compares the checksum and unpacks program and license text |
 | `update/archive.*` | Rules for every archive. `tar_archive.*` with `gzip_reader.*` and `zip_archive.*` read the two formats |
 | `update/folder_removal.*` | Deletes a folder without following links |
 | `update/engine_trial.*` | Starts a new program and lets it find a move |
 | `update/patient_rename.*` | Renames a folder as soon as nothing in it is in use |
-| `update/update_error.h` | `UpdateError` with a code for the user interface |
 | `embedded/embedded_engine.*`, `embedded/stockfish_runner.*` | `Engine` through the Stockfish library, the runner lives in its own thread |
 
 Typical use:
@@ -304,6 +313,27 @@ connect(&updater, &EngineUpdater::checked, &updater, [&](const Release &newest) 
 connect(&updater, &EngineUpdater::installed, this, &View::useVersion); // createEngine(version)
 connect(&updater, &EngineUpdater::failed, this, &View::showError);
 updater.check();
+```
+
+## Releases (`releases/`)
+
+Shared by the updates of Stockfish and of the app. Not part of the browser version.
+
+| File | Purpose |
+|---|---|
+| `http_transfer.*` | Downloads from known servers, also after redirects, with limits for size and time, continues incomplete files |
+| `github_release.*` | Reads the list of releases of the GitHub API: tag, draft, pre-release, notes, files with size and `digest` |
+| `github_servers.h` | Addresses of GitHub, replaced by the tests |
+| `checksum_list.*` | Reads `SHA256SUMS` as `sha256sum` writes it, strictly |
+| `file_checksum.*` | SHA-256 of a file, can be cancelled from another thread |
+| `release_signature.*` | Checks an ECDSA signature with P-256 and SHA-256 against a public key in PEM, with Mbed TLS |
+| `update_error.h` | `UpdateError` with a code for the user interface |
+
+Checking a signature:
+
+```cpp
+if (checkSignature(sums, signature, publicKeyPem) == SignatureCheck::Valid)
+    const std::optional<QHash<QString, QByteArray>> checksums = readChecksums(sums);
 ```
 
 ## Sources of games (`sources/`)
@@ -502,6 +532,10 @@ After a loss, `invitationReady` comes again with a new text. It is only needed i
 | `app/coach/tst_coach.cpp` | Comment, squares, arrows and moves in the text, another language, silence for open games, positions, tried out moves and during the lock |
 | `app/coach/tst_coach_view.cpp` | Coach, arrow, next key move and small board in the real window: every state and class, special moves, turned board, mouse, touch, keyboard, changing lines, new game, lock, every arrangement, large text back to normal without a layout that arranges itself again |
 | `app/coach/tst_coach_phone.cpp` | Upright phones with the areas that the system covers: lines of text, everything within reach of a finger, controls that stay in place, showing a tab instead of the board and back, large text, rows of the players |
+| `app/update/tst_app_release.cpp`, `tst_daily_check.cpp` | Comparison of versions, drafts and pre-releases, the file for each system, daily search with a clock of the test |
+| `app/update/tst_app_updater.cpp` | Search and download from local servers: wrong checksum and `digest`, missing `SHA256SUMS`, missing, invalid and foreign signatures, no compiled key, abort, offline, no space, no right to write, limits, foreign redirects |
+| `app/update/tst_appimage_installer.cpp`, `tst_mac_installer.cpp` | Replacement with shell scripts as versions and as `hdiutil` and `ditto`, return of the old version |
+| `app/update/tst_app_updates.cpp`, `tst_update_page.cpp` | In the real window: no request without an answer, once a day, notice, nothing without a click or a signature, block during a game against a friend, unsaved games, the whole flow by click and by tap, every size |
 | `app/stockfish/tst_stockfish_versions.cpp` | Versions of Stockfish in the real window: question about the daily search, installation, every message, choice, removal, fallback to the bundled version, lock, every window size |
 | `core/rules/` | Move generation against published perft results, special moves, ends of the game |
 | `core/evaluation/` | Limits of every class, mates, sacrifices and counterexamples from historical games (`known_moves.h`), openings, accuracy against the tests of Lichess |
@@ -520,7 +554,9 @@ C++ tests use Qt Test and run through CTest. The window test needs no screen, be
 | `engine/tst_create_engine.cpp` | Choice of the variant, location of the bundled program |
 | `engine/update/tst_release.cpp` | Lists of releases with previews, strange tags and missing checksums |
 | `engine/update/tst_archive.cpp` | Both formats with malicious paths, links, wrong sizes, damaged and random contents |
-| `engine/update/tst_http_transfer.cpp` | Only encrypted connections to known servers, untrusted certificates. Creates a certificate with the program `openssl`, otherwise that part is skipped |
+| `releases/tst_http_transfer.cpp` | Only encrypted connections to known servers, untrusted certificates. Creates a certificate with the program `openssl`, otherwise that part is skipped |
+| `releases/tst_github_release.cpp`, `releases/tst_checksum_list.cpp` | Lists of releases with unclear entries, `digest`, every form of `SHA256SUMS` that is refused |
+| `releases/tst_release_signature.cpp` | Right, changed and damaged signatures, other keys and curves. The keys are made during the test, with Mbed TLS (`signing_keys.h`) and with `scripts/release-key.sh` and `openssl`, otherwise that part is skipped |
 | `engine/update/tst_engine_updater.cpp` | Installation from a local server: redirects, checksums, interruptions, a disk that does not answer, no space, failing trials, links, several windows, cleaning up |
 | `sources/input/` | All forms of input, PGN and FEN, running games |
 | `sources/chesscom/` | Answers of Chess.com, cache, retries, redirects and limits |
@@ -558,7 +594,7 @@ The tests of the coach need no engine. `core/coach/games/` holds four historical
 
 The tests of the user interface use `app/app_window.h`. It loads the real window, but keeps settings, windows and dialogs away from the desktop of the person who runs them. `app/wide_font.h` makes the font of the system as wide as one of the widest, so that every system checks whether all texts fit.
 
-The tests of new Stockfish versions use `engine/update/fake_github.h`, a local server with small archives that contain `engine/test_engine.cpp` or a script that starts it. They never contact GitHub.
+The tests of new Stockfish versions use `engine/update/fake_github.h`, a local server with small archives that contain `engine/test_engine.cpp` or a script that starts it. Those of the app use `app/update/fake_app_github.h`, which signs its releases with a key that exists only during the test, and `fake_installer.h` instead of the system. They never contact GitHub.
 
 The tests in `room/` use a simulated time (`simulated_time.h`) and a connection in memory with delay and failures (`memory_connection.h`). Nobody waits for real.
 
@@ -581,6 +617,8 @@ tests/scripts/next-version-test.sh
 | Script | Purpose | Run again |
 |---|---|---|
 | `scripts/check.sh` | Checks the scripts, builds the app and runs all tests | before every push |
+| `scripts/release-key.sh <folder>` | Creates the key pair for the signatures of releases in a folder outside the repository | once, see [building.md](building.md#signing-a-release) |
+| `scripts/sign-release.sh <tag> <private key>` | Signs `SHA256SUMS` of a published release and uploads `SHA256SUMS.sig` | after every release |
 | `scripts/third_party_licenses.py <Qt version>` | Collects third-party license texts into `licenses/third-party.txt` and `licenses/third-party-android.txt` | after changing the version of Qt, Stockfish or libdatachannel or the modules in use |
 | `scripts/raster_icons.py` | Generates the platform icons in `packaging/` from `assets/icons/app.svg`, needs `rsvg-convert` and `magick` | after changing the icon |
 | `.github/scripts/next-version.sh` | Prints the next version, empty if there is nothing to release | – |

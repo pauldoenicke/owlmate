@@ -2,7 +2,7 @@
 #pragma once
 
 #include "engine/update/release.h"
-#include "engine/update/update_error.h"
+#include "releases/update_error.h"
 #include "engine/update/update_settings.h"
 
 #include <atomic>

@@ -59,6 +59,13 @@ QString updateErrorText(const UpdateError &error, const QString &version)
                   "bleibt aktiv.").arg(version);
     case UpdateError::Code::Busy:
         return Text::tr("Ein anderes Fenster von OwlMate ändert gerade die installierten Versionen. Versuche es gleich noch einmal.");
+    // Only for updates of the app itself, see appUpdateErrorText()
+    case UpdateError::Code::NoSigningKey:
+    case UpdateError::Code::NoSignature:
+    case UpdateError::Code::WrongSignature:
+    case UpdateError::Code::StartFailed:
+    case UpdateError::Code::Locked:
+        break;
     }
     return {};
 }

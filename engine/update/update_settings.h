@@ -3,6 +3,7 @@
 
 #include "engine/uci/uci_engine.h"
 #include "engine/update/release.h"
+#include "releases/github_servers.h"
 
 #include <QList>
 #include <QStorageInfo>
@@ -12,11 +13,10 @@
 
 // Where versions come from and what they may use. The tests replace it.
 struct UpdateSettings {
-    QUrl api = QUrl(QStringLiteral("https://api.github.com"));
-    QUrl site = QUrl(QStringLiteral("https://github.com"));
+    QUrl api = GitHubServers().api;
+    QUrl site = GitHubServers().site;
     // The site redirects downloads to one of these.
-    QList<QUrl> storage = {QUrl(QStringLiteral("https://release-assets.githubusercontent.com")),
-                           QUrl(QStringLiteral("https://objects.githubusercontent.com"))};
+    QList<QUrl> storage = GitHubServers().storage;
     QString fileName = releaseFileName();
     QString fileExtension = releaseFileExtension();
 

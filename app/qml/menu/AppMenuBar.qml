@@ -118,6 +118,8 @@ MenuBar {
         AppMenuItem { command: root.commands.copy }
 
         MenuSeparator {}
+        // A fifth menu would not fit beside the others at 480 px with large text, so it stays beside quitting.
+        AppMenuItem { command: root.commands.appUpdate }
         AppMenuItem { command: root.commands.quit }
     }
     AppMenu {

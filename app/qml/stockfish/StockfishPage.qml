@@ -33,6 +33,7 @@ ScrollPage {
     DailyCheckQuestion {
         Layout.fillWidth: true
         visible: StockfishVersions.asksForChecks
+        onAnswered: yes => StockfishVersions.checksDaily = yes
     }
     UpdateStatus {
         Layout.fillWidth: true
@@ -74,7 +75,7 @@ ScrollPage {
         commands: root.commands
     }
 
-    StockfishQuestion {
+    ConfirmQuestion {
         id: installation
 
         title: qsTr("Stockfish %1 laden?").arg(StockfishVersions.offered)
@@ -86,7 +87,7 @@ ScrollPage {
         confirmText: qsTr("Laden")
         onConfirmed: StockfishVersions.install()
     }
-    StockfishQuestion {
+    ConfirmQuestion {
         id: removal
 
         property string engine

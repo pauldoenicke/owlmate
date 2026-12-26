@@ -58,6 +58,7 @@ The app is under GPL-3.0-or-later and can therefore become open source. Checked 
 | `puzzles/` | Puzzles, modes and rating. Without GUI, comes with work package 23 |
 | `connections/` | Ways for two apps to reach each other: WebRTC, exchange of the invitation, connection within the app |
 | `room/` | Rooms, game and presentation: the host with the rules, the guest, and the replaceable connection between them |
+| `releases/` | Releases on GitHub: list, download with limits, checksums and signatures, for Stockfish and the app itself. Since work package 22, because `engine/update/` exists only on the desktop and the app updates also run on phones |
 | `app/` | QML user interface, themes, settings, platform integration (menus, files, sharing, back gesture) |
 | `tests/` | Tests, structured like the modules: `tests/core/`, `tests/app/` and so on |
 | `packaging/` | One folder per system with everything that is only needed for packaging |
@@ -211,7 +212,7 @@ One subagent and one feature branch per work package.
 | 18 | Current design artifacts for easier changes of the user interface | 1–17 | Every view of the app is shown, comparison with screenshots of the app, a new session finds and uses them on its own | open |
 | 19 | Check of the analysis against Chess.com, adjustments only after confirmation by the user | 1–18 | Accuracy on several hundred games, move classes on games that the user reviewed on Chess.com, report with deviations and proposals | open |
 | 21 | Short code for rooms and place of the host: plan together with the user first, then build | 9, 10 | Decisions of the user are written down, two apps in different networks find each other by the code, wrong and expired codes, no way to the other side | open, to be planned |
-| 22 | Updates of the app: look for a newer version on GitHub, download, check and install it | 8, first release | From an older to a newer version on every system, wrong checksum, abort, offline, no space, no write permission, never during a game against a friend | open |
+| 22 | Updates of the app: look for a newer version on GitHub, download, check and install it | 8, first release | From an older to a newer version on every system, wrong checksum, abort, offline, no space, no write permission, never during a game against a friend | implemented, open on devices |
 | 23 | Puzzles with several modes: rated, against the clock, three mistakes, puzzle of the day, themes, duel against a friend | 2, 4, 7, duel also 9 | Every mode played through on desktop, phone and in the browser, rating against known values, wrong and alternative solutions, offline, damaged puzzle file, time running out | open |
 | 24 | Games against the computer: opponents of several strengths and styles | 3, 4, 6, 7 | Whole games on every strength on desktop, phone and in the browser, no illegal move, measured order of the strengths, restart during a game, analysis locked until the end unless the user asks for help | open |
 | 25 | Tactics trainer: teaches motifs step by step | 7, 23 | Every lesson played through on desktop, phone and in the browser, every example checked with the engine, wrong moves explained correctly, progress survives a restart | open |
@@ -246,8 +247,9 @@ After work package 1, work packages 2 and 3 can run in parallel, after work pack
 
 - **Safe:** Only https and only the hosts of GitHub, limits for size and time, no installation with a wrong or missing checksum. File and checksum both come from GitHub, so a taken over account would not be noticed. A signature with a key of our own would close that gap, see the decision below.
 - **Nothing gets lost:** never during a game against a friend or a presentation, unsaved games are asked about first, settings and games stay. If the new version does not start, the old one can be used again.
-- **Reuse:** list of releases, download and checksum from `engine/update/`, made general instead of copied.
-- [ ] Decision of the user: sign releases with a key of our own that only the user keeps?
+- **Reuse:** list of releases, download and checksum from `engine/update/`, made general instead of copied: they are in `releases/` now.
+- [x] Decision of the user: own key, kept only by the user, signs SHA256SUMS locally. ECDSA P-256 with SHA-256, checked with Mbed TLS. The public key goes to `packaging/release-signing-key.pub`, the steps are in `docs/building.md`.
+- **State:** implemented. Open: the user creates the key and commits the public key, signs the first release, and the points in work package 26.
 
 **Puzzles (work package 23)**
 
@@ -314,11 +316,12 @@ Collects what automatic tests and the emulator cannot show. New work packages ad
 
 | Device | Points |
 |---|---|
-| iPhone | Swipe from the left edge closes a view and never takes a piece along. A PGN file from Files or Mail opens, and no copy stays. Tried moves, place and view are back after the app was closed. Status bar in light and dark, landscape on both sides, keyboard. Room with a friend after a real sleep of two minutes. Dragging pieces. Analysis: speed, heat, battery. Refreshing with SideStore keeps games and settings |
-| Android phone | Analysis with Stockfish, which does not run in the emulator. Time until the board appears. "Open with" and "Share" from usual apps. Back gesture and three buttons. Room after a real sleep. A line of 2 pixels at the lower edge in the emulator. A device with 16 KB memory pages, if there is one |
+| iPhone | The page for new versions of the app shows only the message with the link to the release. Swipe from the left edge closes a view and never takes a piece along. A PGN file from Files or Mail opens, and no copy stays. Tried moves, place and view are back after the app was closed. Status bar in light and dark, landscape on both sides, keyboard. Room with a friend after a real sleep of two minutes. Dragging pieces. Analysis: speed, heat, battery. Refreshing with SideStore keeps games and settings |
+| Android phone | Update of the app from an older to a newer `.apk`: the permission to install apps is asked for, the system installer appears, games and settings stay. Analysis with Stockfish, which does not run in the emulator. Time until the board appears. "Open with" and "Share" from usual apps. Back gesture and three buttons. Room after a real sleep. A line of 2 pixels at the lower edge in the emulator. A device with 16 KB memory pages, if there is one |
 | Two devices in different networks | Invitation, game, interruption, rematch and presentation, also phone with desktop and with the browser |
-| Mac | Start of the unsigned app, also with an Apple chip. Settings after a restart and with an open file dialog. Menu, file types, update of Stockfish |
-| Windows | Installer, update over the previous version, file types, drag and drop, update of Stockfish, large text |
+| Linux | Update of the app from an older to a newer AppImage: notice, download, restart into the new version, games and settings stay. A release without `SHA256SUMS.sig` or with a wrong one is refused with a message and a link |
+| Mac | Start of the unsigned app, also with an Apple chip. Settings after a restart and with an open file dialog. Menu, file types, update of Stockfish. Update of the app from an older to a newer version on Intel and on an Apple chip, also from a folder without write permission (the `.dmg` opens), Gatekeeper after the replacement |
+| Windows | Installer, update over the previous version, file types, drag and drop, update of Stockfish, large text. Update of the app from an older to a newer version through the menu „Datei“: the installer starts, the app ends and comes back |
 | Browser | Safari, Firefox, Chrome and Safari on the iPhone: start, analysis, files, room |
 
 Done: the iPhone 16 Pro Max fills its display (2026-12-26).

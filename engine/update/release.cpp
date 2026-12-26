@@ -2,24 +2,14 @@
 #include "engine/update/release.h"
 
 #include "engine/uci/installed_engines.h"
+#include "releases/github_release.h"
 
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QVersionNumber>
 
 namespace {
 
 const auto kProject = QStringLiteral("https://github.com/official-stockfish/Stockfish");
 const auto kTagStart = QStringLiteral("sf_");
-
-QByteArray sha256From(const QString &digest)
-{
-    const auto start = QStringLiteral("sha256:");
-    const QByteArray sum = digest.startsWith(start) ? QByteArray::fromHex(digest.sliced(start.size()).toLatin1()) : QByteArray();
-    // fromHex() skips whatever is not a digit.
-    return sum.size() == 32 && digest.size() == start.size() + 64 ? sum : QByteArray();
-}
 
 } // namespace
 
@@ -53,25 +43,20 @@ QString releaseFileExtension()
 
 std::optional<Release> newestRelease(const QByteArray &json, const QString &file)
 {
-    const QJsonDocument document = QJsonDocument::fromJson(json);
-    if (!document.isArray())
+    const std::optional<QList<GitHubRelease>> releases = readReleases(json);
+    if (!releases)
         return std::nullopt;
     std::optional<Release> newest;
-    for (const QJsonValue &value : document.array()) {
-        const QJsonObject entry = value.toObject();
-        const QString tag = entry.value(u"tag_name").toString();
-        const QString version = tag.startsWith(kTagStart) ? tag.sliced(kTagStart.size()) : QString();
-        // Whoever does not say so clearly is treated as a preview.
-        if (!isEngineVersion(version) || entry.value(u"prerelease").toBool(true) || entry.value(u"draft").toBool(true))
+    for (const GitHubRelease &entry : *releases) {
+        const QString version = entry.tag.startsWith(kTagStart) ? entry.tag.sliced(kTagStart.size()) : QString();
+        if (!isEngineVersion(version) || !entry.isFinal())
             continue;
         if (newest && !isNewer(version, newest->version))
             continue;
         newest = Release{version};
-        for (const QJsonValue &asset : entry.value(u"assets").toArray()) {
-            if (asset[u"name"].toString() == file) {
-                newest->size = qMax<qint64>(0, asset[u"size"].toInteger());
-                newest->sha256 = sha256From(asset[u"digest"].toString());
-            }
+        if (const std::optional<GitHubAsset> asset = entry.asset(file)) {
+            newest->size = asset->size;
+            newest->sha256 = asset->sha256;
         }
     }
     return newest;

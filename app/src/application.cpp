@@ -16,6 +16,10 @@
 #ifdef ENGINE_UPDATES
 #include "stockfish/stockfish_versions.h"
 #endif
+#ifdef APP_UPDATES
+#include "update/app_updates.h"
+#include "update/update_start.h"
+#endif
 
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -57,7 +61,16 @@ void loadWindow(QQmlApplicationEngine &engine, const GameSourceSettings &sources
     // Exists from the start, because it may look for a new version once a day.
     engine.singletonInstance<StockfishVersions *>("OwlMate", "StockfishVersions");
 #endif
+#ifdef APP_UPDATES
+    // The same for new versions of the app
+    engine.singletonInstance<AppUpdates *>("OwlMate", "AppUpdates");
+#endif
     engine.loadFromModule("OwlMate", "Main");
+#ifdef APP_UPDATES
+    // An older version waits for this before it ends, and puts itself back otherwise.
+    if (!engine.rootObjects().isEmpty())
+        confirmUpdatedStart();
+#endif
     // Whatever the system hands over comes last and takes the place of the last game, with the usual question.
     listener->start();
 #ifdef Q_OS_ANDROID

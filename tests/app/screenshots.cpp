@@ -9,6 +9,9 @@
 #include "friend/presentation_screenshots.h"
 #include "search_screenshots.h"
 #include "stockfish_screenshots.h"
+#ifdef APP_UPDATES
+#include "update_screenshots.h"
+#endif
 
 #include <QPainter>
 #include <QPointingDevice>
@@ -122,6 +125,14 @@ int main(int argc, char **argv)
             return 0;
         QSettings().clear();
     }
+#ifdef APP_UPDATES
+    if (part.isEmpty() || part == QStringLiteral("update")) {
+        saveAppUpdate(folder);
+        if (!part.isEmpty())
+            return 0;
+        QSettings().clear();
+    }
+#endif
     if (part.isEmpty() || part == QStringLiteral("desktop")) {
         {
             Album album(folder);

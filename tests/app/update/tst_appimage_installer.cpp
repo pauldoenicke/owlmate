@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "fake_programs.h"
+#include "update/appimage_installer.h"
+#include "update/replace_and_restart.h"
+#include "update/update_start.h"
+
+#include <QDir>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace std::chrono_literals;
+
+// The AppImage replaces itself, with shell scripts in place of the versions
+class TestAppImageInstaller : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+
+    void needsAnAppImage();
+    void needsWritePermission();
+    void replacesItselfAndStartsTheNewVersion();
+    void comesBackIfTheNewVersionDoesNotStart();
+    void comesBackIfTheNewVersionDoesNotAnswer();
+    void refusesADifferentFile();
+    void confirmsTheStartOnce();
+
+private:
+    InstallResult install(AppImageInstaller &installer, const QByteArray &content);
+
+    std::unique_ptr<QTemporaryDir> folder_;
+    QString appImage_;
+    QString download_;
+    QString log_;
+};
+
+void TestAppImageInstaller::init()
+{
+    folder_ = std::make_unique<QTemporaryDir>();
+    QVERIFY(QDir().mkpath(folder_->filePath("Programme")));
+    appImage_ = folder_->filePath("Programme/OwlMate.AppImage");
+    download_ = folder_->filePath("app-update/OwlMate-0.2.0-linux-x86_64.AppImage");
+    log_ = folder_->filePath("started.log");
+    QVERIFY(QDir().mkpath(folder_->filePath("app-update")));
+    QVERIFY(FakePrograms::write(appImage_, "#!/bin/sh\n# old version\nexit 0\n"));
+}
+
+void TestAppImageInstaller::cleanup()
+{
+    QFile::setPermissions(folder_->filePath("Programme"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    folder_.reset();
+}
+
+InstallResult TestAppImageInstaller::install(AppImageInstaller &installer, const QByteArray &content)
+{
+    if (!FakePrograms::write(download_, content))
+        return {InstallResult::Kind::Failed, {UpdateError::Code::CannotWrite, "test"}};
+    QSignalSpy finished(&installer, &AppInstaller::finished);
+    installer.install(download_, FakePrograms::sha256(content));
+    if (!finished.isEmpty())
+        return {InstallResult::Kind::Failed, {UpdateError::Code::Busy, "too early"}};
+    [&] { QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20'000); }();
+    return finished.isEmpty() ? InstallResult{InstallResult::Kind::Failed, {UpdateError::Code::Busy, "no answer"}}
+                              : finished.first().first().value<InstallResult>();
+}
+
+void TestAppImageInstaller::needsAnAppImage()
+{
+    for (const QString &path : {QString(), folder_->filePath("missing.AppImage"), folder_->filePath("Programme")}) {
+        AppImageInstaller installer(path, folder_->filePath("markers"), 5s);
+        QCOMPARE(installer.support().way, InstallWay::Manual);
+        QCOMPARE(installer.support().reason, ManualReason::NotPackaged);
+        QCOMPARE(install(installer, "new").kind, InstallResult::Kind::Failed);
+    }
+}
+
+void TestAppImageInstaller::needsWritePermission()
+{
+    if (qEnvironmentVariable("USER") == u"root")
+        QSKIP("Root may write everywhere");
+    QVERIFY(QFile::setPermissions(folder_->filePath("Programme"), QFile::ReadOwner | QFile::ExeOwner));
+    AppImageInstaller installer(appImage_, folder_->filePath("markers"), 5s);
+    QCOMPARE(installer.support().way, InstallWay::Manual);
+    QCOMPARE(installer.support().reason, ManualReason::NoWritePermission);
+    QCOMPARE(installer.support().place, appImage_);
+    QCOMPARE(install(installer, FakePrograms::startingVersion(log_)).kind, InstallResult::Kind::Failed);
+    QVERIFY(FakePrograms::read(appImage_).contains("old version"));
+}
+
+void TestAppImageInstaller::replacesItselfAndStartsTheNewVersion()
+{
+    // As the runtime of the AppImage sets them
+    qputenv("APPIMAGE", appImage_.toUtf8());
+    qputenv("APPDIR", "/tmp/.mount_OwlMat1");
+    const QByteArray path = qgetenv("PATH");
+    qputenv("PATH", "/tmp/.mount_OwlMat1/usr/bin:" + path);
+    AppImageInstaller installer(appImage_, folder_->filePath("markers"), 10s);
+    QCOMPARE(installer.support().way, InstallWay::Replace);
+    const QByteArray content = FakePrograms::startingVersion(log_);
+    const InstallResult result = install(installer, content);
+    qunsetenv("APPIMAGE");
+    qunsetenv("APPDIR");
+    qputenv("PATH", path);
+    QCOMPARE(result.kind, InstallResult::Kind::Quit);
+    QCOMPARE(FakePrograms::read(appImage_), content);
+    QVERIFY(QFileInfo(appImage_).isExecutable());
+    // Nothing is left beside it.
+    QCOMPARE(QDir(folder_->filePath("Programme")).entryList(QDir::Files | QDir::Hidden), QStringList{"OwlMate.AppImage"});
+    QCOMPARE(QDir(folder_->filePath("markers")).entryList(QDir::Files), QStringList());
+    // The new one sets its own variables.
+    const QByteArray log = FakePrograms::read(log_);
+    QVERIFY2(log.startsWith(folder_->filePath("Programme").toUtf8() + " APPIMAGE=none APPDIR=none PATH="), log.constData());
+    QVERIFY2(!log.contains(".mount_OwlMat1"), log.constData());
+}
+
+void TestAppImageInstaller::comesBackIfTheNewVersionDoesNotStart()
+{
+    const QByteArray old = FakePrograms::read(appImage_);
+    AppImageInstaller installer(appImage_, folder_->filePath("markers"), 2s);
+    const InstallResult result = install(installer, FakePrograms::brokenVersion());
+    QCOMPARE(result.kind, InstallResult::Kind::Failed);
+    QCOMPARE(result.error.code, UpdateError::Code::StartFailed);
+    QCOMPARE(FakePrograms::read(appImage_), old);
+    QCOMPARE(QDir(folder_->filePath("Programme")).entryList(QDir::Files | QDir::Hidden), QStringList{"OwlMate.AppImage"});
+}
+
+void TestAppImageInstaller::comesBackIfTheNewVersionDoesNotAnswer()
+{
+    // Not executable at all
+    const QByteArray old = FakePrograms::read(appImage_);
+    QVERIFY(FakePrograms::write(download_, "not a program", false));
+    AppImageInstaller installer(appImage_, folder_->filePath("markers"), 2s);
+    QSignalSpy finished(&installer, &AppInstaller::finished);
+    installer.install(download_, FakePrograms::sha256("not a program"));
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20'000);
+    // Either the start fails or nothing answers.
+    const auto result = finished.first().first().value<InstallResult>();
+    QCOMPARE(result.kind, InstallResult::Kind::Failed);
+    QCOMPARE(result.error.code, UpdateError::Code::StartFailed);
+    QCOMPARE(FakePrograms::read(appImage_), old);
+    QVERIFY(!QFile::exists(ReplaceAndRestart::oldPath(appImage_)));
+    QVERIFY(!QFile::exists(AppImageInstaller::preparedPath(appImage_)));
+}
+
+void TestAppImageInstaller::refusesADifferentFile()
+{
+    const QByteArray old = FakePrograms::read(appImage_);
+    QVERIFY(FakePrograms::write(download_, FakePrograms::startingVersion(log_)));
+    AppImageInstaller installer(appImage_, folder_->filePath("markers"), 5s);
+    QSignalSpy finished(&installer, &AppInstaller::finished);
+    // The file changed after it was checked.
+    installer.install(download_, FakePrograms::sha256("something else"));
+    QTRY_COMPARE(finished.size(), 1);
+    const auto result = finished.first().first().value<InstallResult>();
+    QCOMPARE(result.kind, InstallResult::Kind::Failed);
+    QCOMPARE(result.error.code, UpdateError::Code::WrongChecksum);
+    QCOMPARE(FakePrograms::read(appImage_), old);
+    QVERIFY(!QFile::exists(AppImageInstaller::preparedPath(appImage_)));
+    QVERIFY(!QFile::exists(log_));
+}
+
+void TestAppImageInstaller::confirmsTheStartOnce()
+{
+    const QString marker = folder_->filePath("marker");
+    qputenv(kUpdateStartVariable, marker.toUtf8());
+    confirmUpdatedStart();
+    QVERIFY(QFile::exists(marker));
+    // Programs that the app starts do not inherit it.
+    QVERIFY(qEnvironmentVariableIsEmpty(kUpdateStartVariable));
+    // Never overwrites a file
+    QVERIFY(FakePrograms::write(log_, "keep", false));
+    qputenv(kUpdateStartVariable, log_.toUtf8());
+    confirmUpdatedStart();
+    QCOMPARE(FakePrograms::read(log_), "keep");
+    // Without the variable nothing happens.
+    confirmUpdatedStart();
+}
+
+QTEST_GUILESS_MAIN(TestAppImageInstaller)
+#include "tst_appimage_installer.moc"

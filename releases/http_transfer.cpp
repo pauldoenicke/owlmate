@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "engine/update/http_transfer.h"
+#include "releases/http_transfer.h"
 
 #include <QCoreApplication>
 #include <QFileDevice>

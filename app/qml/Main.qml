@@ -10,6 +10,10 @@ ApplicationWindow {
     readonly property bool desktop: !["android", "ios", "wasm"].includes(Qt.platform.os)
     // The tests set it, too.
     property bool phone: ["android", "ios"].includes(Qt.platform.os)
+    // The browser always loads the published version.
+    readonly property bool updates: Qt.platform.os !== "wasm"
+    // The user has asked for a new version, which is installed once every unsaved game is decided about.
+    property bool updating: false
 
     // Android has a gesture of its own. The tests set it, too.
     property bool swipesBack: Qt.platform.os === "ios"
@@ -23,8 +27,8 @@ ApplicationWindow {
     readonly property bool uprightPhone: stacked && width < 480 && height > width
     readonly property bool iconsOnly: lyingPhone || textWidth <= 1120
 
-    // Name of the view next to or below the board: analysis, load, friend, appearance, analysisSettings, stockfish or
-    // friendSettings
+    // Name of the view next to or below the board: analysis, load, friend, appearance, analysisSettings, stockfish,
+    // friendSettings or appUpdate
     property string view: "analysis"
     // Where every way back ends. A running game against a friend is never out of reach.
     readonly property string home: FriendGame.playing ? "friend" : "analysis"
@@ -147,7 +151,7 @@ ApplicationWindow {
             view = home;
             break;
         case "view":
-            view = view === "stockfish" ? "analysisSettings" : view === "friendSettings" ? "friend" : home;
+            view = view === "stockfish" ? "analysisSettings" : view === "friendSettings" ? "friend" : view === "appUpdate" ? "appearance" : home;
             break;
         case "reconnecting":
             friendPage.reconnecting = false;
@@ -162,6 +166,16 @@ ApplicationWindow {
             showResults();
             break;
         }
+    }
+
+    // Like quitting, every game that would be lost is asked about first. Phones keep them for the next start.
+    function startUpdate() {
+        if (phone && SessionKeeper.store()) {
+            appUpdates.install();
+            return;
+        }
+        updating = true;
+        GameSession.intend(GameSession.Quit);
     }
 
     function showResults() {
@@ -278,8 +292,9 @@ ApplicationWindow {
 
         // Without a dialog for saving there is still copying.
         save.enabled: dialogs.canSave && !blocked
-        blocked: GameSession.asks || overwriteQuestion.visible || friendQuestion.visible || FriendGame.decisionNeeded || lostQuestion.visible || dialogs.choosing || loadPage.filterOpen || (stockfishPage.item?.asking ?? false)
+        blocked: GameSession.asks || overwriteQuestion.visible || friendQuestion.visible || FriendGame.decisionNeeded || lostQuestion.visible || dialogs.choosing || loadPage.filterOpen || (stockfishPage.item?.asking ?? false) || (appUpdatePage.item?.asking ?? false)
         desktop: root.desktop
+        updates: root.updates
         bottomSide: board.flipped ? 1 : 0
         listening: root.shortcutsApply && !root.typing
         onOpenRequested: dialogs.open()
@@ -305,6 +320,10 @@ ApplicationWindow {
         onAppearanceRequested: root.view = "appearance"
         onAnalysisSettingsRequested: root.view = "analysisSettings"
         onStockfishRequested: root.view = "stockfish"
+        onAppUpdateRequested: {
+            root.view = "appUpdate";
+            appUpdates.searchIfIdle();
+        }
         onTabRequested: name => {
             root.view = root.home;
             root.wantsOverview = content.tight && name !== "moves";
@@ -391,10 +410,15 @@ ApplicationWindow {
         function onAsksChanged() {
             if (!GameSession.asks)
                 question.close();
+            // The user has decided to stay.
+            if (!GameSession.asks && !GameSession.quitting)
+                root.updating = false;
         }
         function onSettled(intention) {
             if (intention === GameSession.LeaveRoom)
                 FriendGame.leave();
+            else if (intention === GameSession.Quit && root.updating)
+                appUpdates.install();
             else if (intention === GameSession.Quit)
                 root.quit();
         }
@@ -406,7 +430,7 @@ ApplicationWindow {
         function onLockedChanged() {
             if (GameAnalysis.locked)
                 lostQuestion.close();
-            if (GameAnalysis.locked && ["load", "analysisSettings", "stockfish"].includes(root.view))
+            if (GameAnalysis.locked && ["load", "analysisSettings", "stockfish", "appUpdate"].includes(root.view))
                 root.view = root.home;
         }
     }
@@ -578,7 +602,8 @@ ApplicationWindow {
         visible: !(root.stacked && root.keyboardHeight > 0)
         atBottom: root.stacked
         iconsOnly: root.iconsOnly && !root.stacked
-        current: ["analysisSettings", "stockfish"].includes(root.view) ? "analysis" : root.view === "friendSettings" ? "friend" : root.view
+        current: ["analysisSettings", "stockfish"].includes(root.view) ? "analysis" : root.view === "friendSettings" ? "friend"
+            : root.view === "appUpdate" ? "appearance" : root.view
         showsResults: loadPage.showsResults
         onChosen: view => root.view = view
     }
@@ -724,6 +749,7 @@ ApplicationWindow {
                 visible: root.view === "appearance"
                 canGoBack: root.stacked || root.lyingPhone
                 canChooseFolder: dialogs.canChooseFolder
+                updateCommand: actions.appUpdate
                 onBack: root.goBack()
                 onImportRequested: dialogs.importPieces()
                 onResetRequested: {
@@ -755,6 +781,24 @@ ApplicationWindow {
 
                 function onBack() {
                     root.goBack();
+                }
+            }
+            // Not part of the browser version.
+            Loader {
+                id: appUpdatePage
+
+                anchors { fill: parent; topMargin: panel.barSpace; bottomMargin: panel.reserved }
+                active: root.view === "appUpdate"
+                onActiveChanged: if (active) setSource("update/AppUpdatePage.qml")
+            }
+            Connections {
+                target: appUpdatePage.item
+
+                function onBack() {
+                    root.goBack();
+                }
+                function onInstallRequested() {
+                    root.startUpdate();
                 }
             }
             // Who leads a presentation is always in view.
@@ -804,6 +848,43 @@ ApplicationWindow {
         action: SessionKeeper.canOpenLost ? qsTr("Partien öffnen") : ""
         onActed: GameLoader.loadUnsaved(SessionKeeper.lostGames())
         onDismissed: SessionKeeper.dismissNotice()
+    }
+    // A search that nobody waited for has found a new version.
+    Loader {
+        id: appUpdates
+
+        // The page would show it anyway.
+        readonly property bool shown: root.view !== "appUpdate" && !GameAnalysis.locked
+
+        function install() {
+            item?.install();
+        }
+        function searchIfIdle() {
+            item?.searchIfIdle();
+        }
+
+        anchors { left: parent.left; right: parent.right; bottom: problem.visible ? problem.top : content.bottom; margins: 12 }
+        height: Math.min(implicitHeight, content.height / 2)
+        visible: shown && (item?.text ?? "") !== ""
+        active: root.updates
+        source: "update/UpdateNotice.qml"
+    }
+    Connections {
+        target: appUpdates.item
+
+        function onOpenRequested() {
+            root.view = "appUpdate";
+        }
+        // Only if the app does not end, nothing waits any more.
+        function onInstallEnded(quits) {
+            if (quits) {
+                root.quit();
+                return;
+            }
+            if (root.updating)
+                GameSession.stay();
+            root.updating = false;
+        }
     }
     DropTarget {
         anchors.fill: parent

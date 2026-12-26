@@ -10,6 +10,8 @@ ScrollPage {
 
     property bool canChooseFolder: true
     property string importProblem
+    // Leads to new versions of the app, missing in the browser
+    property Command updateCommand: null
 
     signal importRequested
     signal resetRequested
@@ -196,6 +198,20 @@ ScrollPage {
         Layout.topMargin: 8
         text: qsTr("Alles zurücksetzen")
         onClicked: root.resetRequested()
+    }
+
+    Heading {
+        visible: updateLink.active
+        text: qsTr("Version")
+    }
+    // The browser version does not contain this file.
+    Loader {
+        id: updateLink
+
+        Layout.fillWidth: true
+        active: root.updateCommand?.available ?? false
+        visible: active
+        Component.onCompleted: if (active) setSource("../update/AppUpdateLink.qml", { command: root.updateCommand })
     }
 
     ColorDialog {

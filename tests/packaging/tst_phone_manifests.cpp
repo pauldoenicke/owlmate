@@ -186,7 +186,8 @@ void TestPhoneManifests::dataStayOnTheDevice()
 {
     QCOMPARE(elements_["application"].value(kAndroid, "allowBackup"), u"false");
     QCOMPARE(elements_["provider"].value(kAndroid, "exported"), u"false");
-    QCOMPARE(permissions_, QStringList{"android.permission.ACCESS_LOCAL_NETWORK"});
+    // The second one only lets the app ask the installer of Android, which asks the user for every update.
+    QCOMPARE(permissions_, (QStringList{"android.permission.ACCESS_LOCAL_NETWORK", "android.permission.REQUEST_INSTALL_PACKAGES"}));
 }
 
 void TestPhoneManifests::otherAppsCanHandOverGames()

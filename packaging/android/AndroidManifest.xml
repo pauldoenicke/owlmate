@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Template of Qt 6.12, which fills in everything in %%. Compare it when Qt is updated. Our own parts are the backup,
-     the activity with its launch mode, and what other apps can hand over. -->
+     the activity with its launch mode, what other apps can hand over, and the permissions. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     android:installLocation="auto"
     android:versionCode="-- %%INSERT_VERSION_CODE%% --"
@@ -10,6 +10,8 @@
     <!-- %%INSERT_FEATURES -->
     <!-- Direct connections to a friend in the same network, needed since Android 17 -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Updates of the app: hands a new .apk to the installer of Android, which asks the user every time -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <supports-screens
         android:anyDensity="true"
         android:largeScreens="true"

@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// Asks before a version is downloaded or removed.
+// Asks before a version is downloaded, installed or removed.
 WindowPopup {
     id: root
 

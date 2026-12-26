@@ -4,7 +4,8 @@
 #include <QDateTime>
 #include <QString>
 
-// Why looking for a version or installing it has failed. The user interface translates the code.
+// Why looking for a release or installing it has failed. The user interface translates the code. Shared by the updates
+// of Stockfish and of the app.
 struct UpdateError {
     enum class Code {
         NoConnection,
@@ -24,6 +25,12 @@ struct UpdateError {
         CannotWrite,
         TrialFailed,
         Busy, // Another window of the app is installing or removing a version.
+        // Only for the app itself
+        NoSigningKey, // The app contains no key to check releases with.
+        NoSignature, // The release has no signature of its checksums.
+        WrongSignature, // The signature does not fit the checksums or the key.
+        StartFailed, // The new version did not start, the old one is back.
+        Locked, // during a game against a friend or a presentation
     };
     Code code;
     QString details = {}; // for logs

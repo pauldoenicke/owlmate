@@ -3,6 +3,7 @@
 #include "friend_window.h"
 #include "presentation/presentation.h"
 #include "presentation/shared_board.h"
+#include "update/app_updates.h"
 #include "tests/app/wide_font.h"
 
 #include <QElapsedTimer>
@@ -123,6 +124,7 @@ private slots:
     void afterARestartOfTheGuest();
     void limitStaysWithTheGame();
     void floodWhileLookingAround();
+    void noAppUpdateDuringAPresentation();
 
 private:
     FriendWindow &anna() { return *friends_->anna; }
@@ -1065,8 +1067,25 @@ void TestPresentation::floodWhileLookingAround()
     QVERIFY(ben().analysis()->position().valid);
 }
 
+// No new version is loaded or installed while both look at the same board.
+void TestPresentation::noAppUpdateDuringAPresentation()
+{
+    present();
+    for (FriendWindow *app : {&anna(), &ben()}) {
+        AppUpdates *updates = app->singleton<AppUpdates>("AppUpdates");
+        QVERIFY(updates->isBlocked());
+        QVERIFY(!updates->canDownload());
+        QCOMPARE(updates->text(), "Während einer Partie gegen einen Freund oder einer Präsentation lädt und installiert OwlMate keine neue Version.");
+    }
+    presentation(anna())->end();
+    pass();
+    QTRY_VERIFY(!anna().singleton<AppUpdates>("AppUpdates")->isBlocked());
+    QTRY_VERIFY(!ben().singleton<AppUpdates>("AppUpdates")->isBlocked());
+}
+
 int main(int argc, char **argv)
 {
     return runAppTest<TestPresentation>(argc, argv);
 }
 #include "tst_presentation.moc"
+

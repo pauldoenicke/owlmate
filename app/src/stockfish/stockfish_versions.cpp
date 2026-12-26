@@ -10,17 +10,10 @@
 #include <QSettings>
 
 #include <algorithm>
-#include <chrono>
-
-using namespace std::chrono_literals;
 
 namespace {
 
-const auto kDailyKey = QStringLiteral("stockfish/checksDaily");
-const auto kLastCheckKey = QStringLiteral("stockfish/lastCheck");
 const auto kOfferKey = QStringLiteral("stockfish/offer");
-constexpr auto kFirstCheck = 10s; // The start of the app comes first.
-constexpr auto kPause = 1h;
 
 QString megabytes(qint64 bytes)
 {
@@ -39,9 +32,6 @@ StockfishVersions::StockfishVersions(AnalysisSettings *settings, GameAnalysis *a
     : QObject(parent), settings_(settings), analysis_(analysis)
 {
     const QSettings stored;
-    asksForChecks_ = !stored.contains(kDailyKey);
-    checksDaily_ = stored.value(kDailyKey, false).toBool();
-    lastCheck_ = stored.value(kLastCheckKey).toDateTime();
     setSource({});
     // What the last search has found stays, because the next one may be a day away.
     const QStringList offer = stored.value(kOfferKey).toStringList();
@@ -61,11 +51,8 @@ StockfishVersions::StockfishVersions(AnalysisSettings *settings, GameAnalysis *a
         if (isLocked())
             cancel();
     });
-    connect(&timer_, &QTimer::timeout, this, [this] {
-        timer_.start(kPause);
-        checkIfDue();
-    });
-    timer_.start(kFirstCheck);
+    connect(&daily_, &DailyCheck::woken, this, &StockfishVersions::checkIfDue);
+    daily_.start();
 }
 
 void StockfishVersions::setSource(const UpdateSettings &source)
@@ -154,7 +141,7 @@ QString StockfishVersions::text() const
         return started.isEmpty() ? tr("Stockfish %1 ist verfügbar.").arg(offer_.version)
                                  : tr("Stockfish %1 ist verfügbar. %2 von %3 sind schon geladen.").arg(offer_.version, started, offeredSize());
     }
-    return lastCheck_.isValid() ? tr("Du hast die neueste Version.") : tr("OwlMate hat noch nicht nach neuen Versionen gesucht.");
+    return daily_.last().isValid() ? tr("Du hast die neueste Version.") : tr("OwlMate hat noch nicht nach neuen Versionen gesucht.");
 }
 
 double StockfishVersions::progress() const
@@ -164,20 +151,17 @@ double StockfishVersions::progress() const
 
 QString StockfishVersions::lastCheckText() const
 {
-    return lastCheck_.isValid()
-        ? tr("Zuletzt gesucht am %1 Uhr.").arg(QLocale(QLocale::German).toString(lastCheck_.toLocalTime(), QStringLiteral("d. MMMM yyyy 'um' HH:mm")))
+    return daily_.last().isValid()
+        ? tr("Zuletzt gesucht am %1 Uhr.").arg(QLocale(QLocale::German).toString(daily_.last().toLocalTime(), QStringLiteral("d. MMMM yyyy 'um' HH:mm")))
         : QString();
 }
 
 void StockfishVersions::setChecksDaily(bool checks)
 {
-    if (!asksForChecks_ && checks == checksDaily_)
+    if (!daily_.setEnabled(checks))
         return;
-    asksForChecks_ = false;
-    checksDaily_ = checks;
-    QSettings().setValue(kDailyKey, checks);
     emit checksDailyChanged();
-    if (isCheckDue())
+    if (daily_.isDue())
         check();
 }
 
@@ -202,15 +186,8 @@ void StockfishVersions::check()
 
 void StockfishVersions::checkIfDue()
 {
-    if (isCheckDue())
+    if (daily_.isDue())
         startCheck(true);
-}
-
-bool StockfishVersions::isCheckDue() const
-{
-    const QDateTime now = QDateTime::currentDateTimeUtc();
-    // A time in the future comes from a wrong clock.
-    return checksDaily_ && !(lastCheck_.isValid() && lastCheck_ <= now && lastCheck_ > now.addDays(-1));
 }
 
 void StockfishVersions::startCheck(bool quietly)
@@ -332,8 +309,7 @@ void StockfishVersions::handleFailure(const UpdateError &error)
 // Every search that has reached GitHub counts, so that there is at most one a day without being asked.
 void StockfishVersions::rememberCheck()
 {
-    lastCheck_ = QDateTime::currentDateTimeUtc();
-    QSettings().setValue(kLastCheckKey, lastCheck_);
+    daily_.remember();
 }
 
 bool StockfishVersions::isLocked() const
