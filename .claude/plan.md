@@ -1,6 +1,6 @@
 # Plan
 
-**Status:** Implementation approved on 2026-12-22. Work packages 1 to 11 and 13 are implemented, the app has its final name OwlMate. Release 0.1.0 is published. Next is work package 22. Everything else about the status is in the [handover](handover.md).
+**Status:** Implementation approved on 2026-12-22. Work packages 1 to 11 and 13 are implemented, the app has its final name OwlMate. Release 0.2.0 is published. Next is work package 22. Everything else about the status is in the [handover](handover.md).
 
 ## Goal
 
