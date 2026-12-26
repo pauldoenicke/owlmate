@@ -13,7 +13,6 @@ For a new session that does not know the previous chat. Personal notes are in `h
 1. **Set up (per clone):** `git config core.hooksPath .githooks` and set the noreply address as `git config user.email`.
 2. **App:** the next work package is 22 (updates of the app), see the order in the plan, one agent per work package to implement and a second one without prior knowledge to review. Ask the user before every merge.
 3. **Next release:** Windows is ready, all 97 tests passed on real Windows in the run 51970748502. So start "Release" without `skip_windows`, on the order of the user. Android still needs the signing key. The packages of 0.1.0 do not have work package 13 and the readable coach yet.
-4. **Layout loop:** going from 200 % text size to 100 % makes Qt report "recursive rearrange" for `CoachButtons` in `AnalysisPage.qml`. Find out whether users see it, then fix it. Since `tst_themes` starts with clean settings, no test shows it.
 
 Tests by hand on real devices are collected in work package 26, which always comes last. Do not ask the user for them in between, add them to that list.
 

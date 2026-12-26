@@ -12,6 +12,7 @@
 
 #include <QAccessible>
 #include <QPointingDevice>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStyleHints>
@@ -81,6 +82,8 @@ private slots:
 
     void lockHidesEverything();
     void everythingFits();
+    void textSizeCanShrink();
+    void buttonsShareTheWidth();
 
 private:
     template<typename T>
@@ -1389,6 +1392,97 @@ void TestCoachView::everythingFits()
             checkSpace(size, textSize);
             if (QTest::currentTestFailed())
                 return;
+        }
+    }
+}
+
+// From large text back to normal, as after a start with large text: the layouts settle at once and end up as if the
+// text had always been normal.
+void TestCoachView::textSizeCanShrink()
+{
+    QTest::failOnWarning(QRegularExpression(QStringLiteral("recursive rearrange")));
+    const auto restore = qScopeGuard([&] { app_->appearance()->setTextSize(100); });
+    // Where the buttons of the coach are in this window
+    const auto buttons = [](AppWindow &app) {
+        QList<QRectF> areas;
+        app.window()->grabWindow();
+        app.window()->grabWindow(); // Texts wrap once their width is known.
+        if (QQuickItem *buttons = app.item("CoachButtons")) {
+            areas << AppWindow::area(buttons);
+            for (QQuickItem *button : buttons->childItems()) {
+                if (button->isVisible())
+                    areas << AppWindow::area(button);
+            }
+        }
+        return areas;
+    };
+    for (const QSize size : {QSize(1360, 860), QSize(768, 1024), QSize(393, 852), QSize(440, 956)}) {
+        for (const bool withGame : {false, true}) {
+            const QByteArray where = QByteArray::number(size.width()) + 'x' + QByteArray::number(size.height()) + (withGame ? " with a game" : " empty");
+            const auto start = [&](int textSize) {
+                app_->appearance()->setTextSize(textSize); // stored, so the next window starts with it
+                auto app = std::make_unique<AppWindow>(AppWindow::withoutInternet());
+                app->window()->setProperty("phone", size.width() < 500);
+                if (!app->open(size))
+                    return std::unique_ptr<AppWindow>();
+                if (withGame)
+                    app->loadExample();
+                app->item("AnalysisPage")->setProperty("chosenTab", "coach");
+                return app;
+            };
+            std::unique_ptr<AppWindow> normal = start(100);
+            QVERIFY2(normal, where);
+            const QList<QRectF> expected = buttons(*normal);
+            normal.reset();
+            std::unique_ptr<AppWindow> large = start(200);
+            QVERIFY2(large, where);
+            buttons(*large);
+            for (const int textSize : {100, 200, 100}) {
+                large->appearance()->setTextSize(textSize);
+                buttons(*large);
+            }
+            QVERIFY2(large->errors().isEmpty(), where + ' ' + large->errors().join('\n').toUtf8());
+            QCOMPARE(buttons(*large), expected);
+        }
+    }
+}
+
+// Side by side, both buttons of the coach get the same width. In a small panel, the next key move gets more: 2:3.
+void TestCoachView::buttonsShareTheWidth()
+{
+    showOpera(kWeakMove);
+    for (const QSize size : {QSize(768, 1024), QSize(812, 375)}) {
+        app_->resize(size);
+        setTab("coach");
+        QQuickItem *buttons = app_->item("CoachButtons");
+        QVERIFY(buttons);
+        const auto restore = qScopeGuard([&] { buttons->setProperty("compact", true); });
+        // The panel beside the board on the desktop has no space for both side by side, so the same buttons show it.
+        for (const bool compact : {true, false}) {
+            const QByteArray where = QByteArray::number(size.width()) + 'x' + QByteArray::number(size.height()) + (compact ? " compact" : " normal");
+            buttons->setProperty("compact", compact);
+            QQuickItem *coachButton = nullptr;
+            QQuickItem *keyButton = nullptr;
+            // Until both are visible in one row
+            const auto sideBySide = [&] {
+                draw();
+                coachButton = keyButton = nullptr;
+                for (QQuickItem *button : buttons->childItems()) {
+                    if (!button->isVisible())
+                        continue;
+                    if (QString::fromLatin1(button->metaObject()->className()).startsWith("CoachButton_QML"))
+                        coachButton = button;
+                    else if (button->inherits("QQuickAbstractButton"))
+                        keyButton = button;
+                }
+                return coachButton && keyButton && coachButton->width() > 0
+                    && qAbs(AppWindow::area(coachButton).top() - AppWindow::area(keyButton).top()) < 1;
+            };
+            QVERIFY2(AppWindow::waitUntil(sideBySide), where);
+            QVERIFY2(qAbs(keyButton->width() / coachButton->width() - (compact ? 1.5 : 1.0)) < 0.02,
+                     where + ' ' + QByteArray::number(coachButton->width()) + " and " + QByteArray::number(keyButton->width()));
+            // Together they fill the row.
+            QVERIFY2(qAbs(coachButton->width() + buttons->property("columnSpacing").toDouble() + keyButton->width() - buttons->width()) <= 1, where);
         }
     }
 }

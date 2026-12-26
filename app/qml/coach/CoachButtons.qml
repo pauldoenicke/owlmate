@@ -12,8 +12,6 @@ GridLayout {
     property bool compact: false
     readonly property bool needed: coachButton.wanted || keyMove.available
     readonly property Command keyMove: commands.keyMove
-    // Of the first button if both are side by side. Does not depend on what they say.
-    readonly property real sharedWidth: Math.floor((width - columnSpacing) * (compact ? 0.4 : 0.5))
 
     // Not its own width, because that is unknown as long as it is not visible.
     columns: parent.width >= Theme.px(300) ? 2 : 1
@@ -27,7 +25,10 @@ GridLayout {
         // button for the analysis.
         readonly property bool wanted: !(root.compact && analyzes) && (enabled || Coach.state !== Coach.NotFinished)
 
-        Layout.preferredWidth: root.columns === 1 ? root.width : root.sharedWidth
+        // Side by side, the buttons share the width 1:1, or 2:3 in a small panel, no matter what they say: the grid
+        // gives the space in the ratio of these widths. Not widths from the width of the grid, because the grid sets
+        // that width itself and then has to arrange itself once more.
+        Layout.preferredWidth: root.compact ? 2 : 1
         Layout.fillWidth: true
         Layout.fillHeight: true
         visible: wanted
@@ -44,7 +45,7 @@ GridLayout {
         readonly property bool explains: Theme.touchLayout && root.keyMove.problem
 
         Layout.columnSpan: coachButton.visible ? 1 : root.columns
-        Layout.preferredWidth: root.columns === 1 || !coachButton.visible ? root.width : root.width - root.columnSpacing - root.sharedWidth
+        Layout.preferredWidth: root.compact ? 3 : 1
         Layout.fillWidth: true
         Layout.fillHeight: true
         implicitHeight: Math.max(Theme.touchSize, implicitContentHeight + (explains ? 8 : 16))

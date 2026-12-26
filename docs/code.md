@@ -500,7 +500,7 @@ After a loss, `invitationReady` comes again with a new text. It is only needed i
 | `app/coach/tst_reason_text.cpp` | Grammar of every sentence with every piece and color, use with another language |
 | `app/coach/tst_explanation_text.cpp` | Length and form of all texts of four historical games, some of them word by word |
 | `app/coach/tst_coach.cpp` | Comment, squares, arrows and moves in the text, another language, silence for open games, positions, tried out moves and during the lock |
-| `app/coach/tst_coach_view.cpp` | Coach, arrow, next key move and small board in the real window: every state and class, special moves, turned board, mouse, touch, keyboard, changing lines, new game, lock, every arrangement |
+| `app/coach/tst_coach_view.cpp` | Coach, arrow, next key move and small board in the real window: every state and class, special moves, turned board, mouse, touch, keyboard, changing lines, new game, lock, every arrangement, large text back to normal without a layout that arranges itself again |
 | `app/coach/tst_coach_phone.cpp` | Upright phones with the areas that the system covers: lines of text, everything within reach of a finger, controls that stay in place, showing a tab instead of the board and back, large text, rows of the players |
 | `app/stockfish/tst_stockfish_versions.cpp` | Versions of Stockfish in the real window: question about the daily search, installation, every message, choice, removal, fallback to the bundled version, lock, every window size |
 | `core/rules/` | Move generation against published perft results, special moves, ends of the game |
