@@ -124,6 +124,8 @@ AppUpdates::Way AppUpdates::way() const
     case InstallWay::Installer: return Installer;
     case InstallWay::System: return System;
     case InstallWay::OpenPackage: return OpenPackage;
+    case InstallWay::LiveContainer: return LiveContainer;
+    case InstallWay::LiveContainerFiles: return LiveContainerFiles;
     case InstallWay::Manual: break;
     }
     return Manual;
@@ -151,6 +153,10 @@ QString AppUpdates::manualText() const
     case ManualReason::NotPossible:
         return tr("Auf diesem Gerät kann sich OwlMate nicht selbst aktualisieren. Lade die neue Version von ihrer Seite und "
                   "installiere sie wie die erste. Deine Partien und Einstellungen bleiben.");
+    case ManualReason::SharedInLiveContainer:
+        return tr("OwlMate läuft in LiveContainer als geteilte App, deren Dateien nicht in der App „Dateien“ liegen. Starte OwlMate in "
+                  "LiveContainer mit „Multitasking“, dann übergibt es neue Versionen selbst. Sonst lade die neue Version von ihrer "
+                  "Seite.");
     case ManualReason::None: break;
     }
     return {};
@@ -163,9 +169,16 @@ QString AppUpdates::installText() const
     case Installer: return tr("Installationsprogramm starten");
     case System: return tr("Installieren");
     case OpenPackage: return tr("Paket öffnen");
+    case LiveContainer: return tr("An LiveContainer übergeben");
+    case LiveContainerFiles: return opensLiveContainer() ? tr("Zu LiveContainer wechseln") : tr("In „Dateien“ bereitlegen");
     case Manual: break;
     }
     return {};
+}
+
+bool AppUpdates::opensLiveContainer() const
+{
+    return way() == LiveContainerFiles && installer_->canOpenInstallerApp() && isReadyToInstall() && !isBlocked();
 }
 
 QString AppUpdates::downloadedSize() const
@@ -188,8 +201,18 @@ QString AppUpdates::text() const
             return problem_;
         return tr("OwlMate %1 ist geladen, Signatur und Prüfsumme stimmen.").arg(version);
     case Installing:
-        return way() == Replace ? tr("OwlMate %1 wird installiert und startet gleich.").arg(version)
-                                : tr("OwlMate %1 wird an die Installation übergeben.").arg(version);
+        switch (way()) {
+        case Replace: return tr("OwlMate %1 wird installiert und startet gleich.").arg(version);
+        case LiveContainer: return tr("OwlMate %1 wird geprüft und an LiveContainer übergeben.").arg(version);
+        case LiveContainerFiles:
+            return switching_ ? tr("OwlMate %1 wird geprüft, dann öffnet sich LiveContainer.").arg(version)
+                              : tr("OwlMate %1 wird geprüft und in „Dateien“ gelegt.").arg(version);
+        case Installer:
+        case System:
+        case OpenPackage:
+        case Manual: break;
+        }
+        return tr("OwlMate %1 wird an die Installation übergeben.").arg(version);
     case Installed:
     case Failed: return problem_;
     case Idle: break;
@@ -309,8 +332,12 @@ void AppUpdates::install()
         emit installEnded(false);
         return;
     }
+    switching_ = installer_->canOpenInstallerApp();
     setState(Installing);
-    installer_->install(updater_->file(), updater_->fileChecksum());
+    if (switching_)
+        installer_->openInstallerApp();
+    else
+        installer_->install(updater_->file(), updater_->fileChecksum());
 }
 
 bool AppUpdates::canDiscard() const
@@ -323,6 +350,7 @@ void AppUpdates::discard()
 {
     if (!canDiscard())
         return;
+    installer_->discardCopies();
     updater_->forget();
     downloaded_ = 0;
     setState(Idle);
@@ -377,6 +405,18 @@ void AppUpdates::finishInstall(const InstallResult &result)
                                "Partie oder der Präsentation.").arg(version));
         break;
     case Kind::HandedOver:
+        if (way() == LiveContainer) {
+            // LiveContainer replaces the bundle of the running app, and it says nothing while it installs something else.
+            setState(Installed, tr("LiveContainer fragt jetzt, ob es OwlMate durch Version %1 ersetzen soll. Wähle dort die vorhandene "
+                                   "App und nicht „Neu installieren“. Schließe OwlMate danach und starte es in LiveContainer neu. "
+                                   "Deine Partien und Einstellungen bleiben. Erscheint keine Frage, wechsle zu LiveContainer oder "
+                                   "tippe noch einmal auf „%2“.").arg(version, installText()));
+            break;
+        }
+        if (way() == LiveContainerFiles) {
+            setState(Installed, filesSteps());
+            break;
+        }
         setState(Installed, tr("Android fragt jetzt, ob OwlMate %1 installiert werden soll. Deine Partien und Einstellungen bleiben. "
                                "Meldet Android einen Fehler, lade die Version von ihrer Seite.").arg(version));
         break;
@@ -385,15 +425,37 @@ void AppUpdates::finishInstall(const InstallResult &result)
                            "„%1“.").arg(installText()));
         break;
     case Kind::ManualSteps:
+        if (way() == LiveContainerFiles) {
+            setState(Installed, filesSteps());
+            break;
+        }
         setState(Installed, tr("Das Paket von OwlMate %1 ist geöffnet. Beende OwlMate, ziehe die App in den Ordner „Programme“ und "
                                "ersetze die alte. Deine Partien und Einstellungen bleiben.").arg(version));
         break;
     case Kind::Failed:
         // The download stays, so trying again needs no new one.
+        if (result.error.code == UpdateError::Code::StartFailed && way() == LiveContainer) {
+            setState(Failed, tr("LiveContainer lässt sich nicht öffnen. Lade OwlMate %1 von der Seite der Version und installiere die "
+                                "Datei in LiveContainer mit dem Plus oben links und „IPA-Datei installieren“.").arg(version));
+            break;
+        }
+        if (result.error.code == UpdateError::Code::StartFailed && way() == LiveContainerFiles) {
+            setState(Failed, tr("LiveContainer lässt sich nicht öffnen. Öffne LiveContainer selbst und installiere die Datei aus „Dateien“ "
+                                "unter „%1“ mit dem Plus oben links und „IPA-Datei installieren“.").arg(installer_->support().place));
+            break;
+        }
         setState(Failed, appUpdateErrorText(result.error, version));
         break;
     }
     emit installEnded(false);
+}
+
+QString AppUpdates::filesSteps() const
+{
+    return tr("OwlMate %1 ist geprüft und liegt in der App „Dateien“ unter „%2“. Wechsle zu LiveContainer, tippe dort auf das Plus "
+              "oben links und „IPA-Datei installieren“, wähle die Datei und ersetze die vorhandene App. Deine Partien und "
+              "Einstellungen bleiben.")
+        .arg(offered(), installer_->support().place);
 }
 
 void AppUpdates::updateBlock()

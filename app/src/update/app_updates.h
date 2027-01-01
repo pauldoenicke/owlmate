@@ -57,6 +57,8 @@ class AppUpdates : public QObject
     Q_PROPERTY(bool checksDaily READ checksDaily WRITE setChecksDaily NOTIFY checksDailyChanged FINAL)
     // The user has not decided yet whether to look automatically.
     Q_PROPERTY(bool asksForChecks READ asksForChecks NOTIFY checksDailyChanged FINAL)
+    // The checked file waits in Files, and the button switches to LiveContainer.
+    Q_PROPERTY(bool opensLiveContainer READ opensLiveContainer NOTIFY changed FINAL)
     // during a game against a friend or a presentation
     Q_PROPERTY(bool blocked READ isBlocked NOTIFY changed FINAL)
     // A quiet search has found a version that the user has not seen yet. Empty otherwise
@@ -65,7 +67,7 @@ class AppUpdates : public QObject
 public:
     enum State { Idle, Checking, Downloading, Verifying, Ready, Installing, Installed, Failed };
     Q_ENUM(State)
-    enum Way { Replace, Installer, System, OpenPackage, Manual };
+    enum Way { Replace, Installer, System, OpenPackage, LiveContainer, LiveContainerFiles, Manual };
     Q_ENUM(Way)
 
     // Both may be missing in tests, otherwise they must outlive this object.
@@ -92,6 +94,7 @@ public:
     bool isReadyToInstall() const;
     bool canDiscard() const;
     bool runsElsewhere() const { return runsElsewhere_; }
+    bool opensLiveContainer() const;
     QString downloadedSize() const;
     QString text() const;
     double progress() const;
@@ -105,7 +108,8 @@ public:
     Q_INVOKABLE void check();
     Q_INVOKABLE void download();
     Q_INVOKABLE void cancel();
-    // Only after the user has decided about every unsaved game. Ends with installEnded().
+    // Only after the user has decided about every unsaved game. Ends with installEnded(). With LiveContainer in normal
+    // mode, the first call puts the file into Files, and every further one switches to LiveContainer.
     Q_INVOKABLE void install();
     Q_INVOKABLE void dismissNotice();
     // Deletes the loaded version that waits, for example to look for a newer one.
@@ -127,6 +131,8 @@ private:
     void handleFailure(const UpdateError &error);
     void finishInstall(const InstallResult &result);
     void updateBlock();
+    // What the user does in LiveContainer with the file in Files
+    QString filesSteps() const;
 
     GameAnalysis *const analysis_;
     Presentation *const presentation_;
@@ -143,4 +149,5 @@ private:
     bool wasBlocked_ = false;
     // The new version runs in its own window, so a search would offer it, and its file is no longer needed.
     bool runsElsewhere_ = false;
+    bool switching_ = false; // to LiveContainer, with the file that waits in Files
 };

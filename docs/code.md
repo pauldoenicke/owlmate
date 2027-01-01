@@ -48,7 +48,10 @@
 | `src/update/app_update_error_text.*` | Explains every error in German |
 | `src/update/daily_check.*` | `DailyCheck`: question, switch and time of the last search, also for Stockfish |
 | `src/update/app_installer.*`, `create_installer.cpp` | Interface `AppInstaller`, the check of file and lock right before the system gets the file, and the installer for this system |
-| `src/update/appimage_installer.*`, `mac_installer.*`, `installer_start.*`, `android_installer.*` | Linux, macOS, Windows and Android. `PageOnly` for the iPhone |
+| `src/update/appimage_installer.*`, `mac_installer.*`, `installer_start.*`, `android_installer.*` | Linux, macOS, Windows and Android. `PageOnly` for the iPhone outside LiveContainer |
+| `src/update/live_container.*` | Whether the app runs inside LiveContainer and in which mode, the addresses for LiveContainer, the place of a folder in Files, deleting installed packages |
+| `src/update/live_container_installer.*` | `LiveContainerInstaller`: hands the checked `.ipa` to LiveContainer in multitask mode, or puts it into Files and switches to LiveContainer in normal mode. `createIosInstaller()` chooses it or `PageOnly` |
+| `src/update/ios_url_opener.*` | iOS only, Objective-C++: opens an address with `UIApplication` |
 | `src/update/android_install_call.h` | Class, method, JNI signature and answers of `AppInstall.java`, which `tst_android_install_call` compares with the Java file |
 | `src/update/replace_and_restart.*`, `update_start.*` | Replaces the running version, starts the new one and puts the old one back if it does not report its start |
 | `src/update/copied_package.*` | Copies a file and checks the copy, or checks a file once more, in a thread of its own |
@@ -536,6 +539,7 @@ After a loss, `invitationReady` comes again with a new text. It is only needed i
 | `app/update/tst_app_release.cpp`, `tst_daily_check.cpp` | Comparison of versions, drafts and pre-releases, the file for each system, daily search with a clock of the test |
 | `app/update/tst_app_updater.cpp` | Search and download from local servers: wrong checksum and `digest`, missing `SHA256SUMS`, missing, invalid and foreign signatures, unsigned releases not offered, no compiled key, abort, offline, no space, no right to write, limits, foreign redirects, two windows with one folder, a lock left on a phone |
 | `app/update/tst_appimage_installer.cpp`, `tst_mac_installer.cpp`, `tst_installer_start.cpp` | Replacement with shell scripts as versions and as `hdiutil` and `ditto`, return of the old version, a version that answers too late, the lock during each step, files changed after the check, space beside the AppImage and a system that does not tell it, the variables of another AppImage, also through links, the old version kept while a game begins as the new one answers |
+| `app/update/tst_live_container.cpp`, `tst_live_container_page.cpp` | LiveContainer with a fake opener and a given environment: detection with missing and odd variables, addresses with spaces and special characters, only `.ipa`, the place in Files, a changed file or signature never handed over, the lock, a refusal, the copy in Files checked again and deleted, the link outside LiveContainer unchanged, both modes by tap at 393 × 852 and 440 × 956 with large text |
 | `app/update/tst_android_install_call.cpp` | JNI signature and answers of `AppInstall.java` |
 | `app/update/tst_app_updates.cpp`, `tst_update_page.cpp` | In the real window: no request without an answer, once a day, notice, nothing without a click or a signature, block during a game against a friend, also one that begins during the installation, no search while a version waits or after an installation in another window, a second try after Android or the Finder got the file, discarding a download only after a question and never during a game, always an answer to `install()`, unsaved games, the whole flow by click and by tap, every size |
 | `app/stockfish/tst_stockfish_versions.cpp` | Versions of Stockfish in the real window: question about the daily search, installation, every message, choice, removal, fallback to the bundled version, lock, every window size |
@@ -596,7 +600,7 @@ The tests of the coach need no engine. `core/coach/games/` holds four historical
 
 The tests of the user interface use `app/app_window.h`. It loads the real window, but keeps settings, windows and dialogs away from the desktop of the person who runs them. `app/wide_font.h` makes the font of the system as wide as one of the widest, so that every system checks whether all texts fit.
 
-The tests of new Stockfish versions use `engine/update/fake_github.h`, a local server with small archives that contain `engine/test_engine.cpp` or a script that starts it. Those of the app use `app/update/fake_app_github.h`, which signs its releases with a key that exists only during the test, and `fake_installer.h` instead of the system. They never contact GitHub.
+The tests of new Stockfish versions use `engine/update/fake_github.h`, a local server with small archives that contain `engine/test_engine.cpp` or a script that starts it. Those of the app use `app/update/fake_app_github.h`, which signs its releases with a key that exists only during the test, `fake_installer.h` instead of the system and `fake_opener.h` instead of `UIApplication`. They never contact GitHub.
 
 The tests in `room/` use a simulated time (`simulated_time.h`) and a connection in memory with delay and failures (`memory_connection.h`). Nobody waits for real.
 

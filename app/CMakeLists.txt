@@ -160,6 +160,10 @@ if(APP_UPDATES)
     src/update/daily_check.h
     src/update/installer_start.cpp
     src/update/installer_start.h
+    src/update/live_container.cpp
+    src/update/live_container.h
+    src/update/live_container_installer.cpp
+    src/update/live_container_installer.h
     src/update/mac_installer.cpp
     src/update/mac_installer.h
     src/update/release_verification.cpp
@@ -171,6 +175,12 @@ if(APP_UPDATES)
   )
   if(ANDROID)
     list(APPEND update_sources src/update/android_install_call.h src/update/android_installer.cpp src/update/android_installer.h)
+  endif()
+  if(IOS)
+    # The only Objective-C++ of the app: it opens the addresses of LiveContainer.
+    enable_language(OBJCXX)
+    list(APPEND update_sources src/update/ios_url_opener.h src/update/ios_url_opener.mm)
+    set_source_files_properties(src/update/ios_url_opener.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
   endif()
 endif()
 if(ANDROID)
@@ -434,6 +444,9 @@ endif()
 if(APP_UPDATES)
   target_compile_definitions(OwlMateUi PRIVATE APP_UPDATES)
   target_include_directories(OwlMateUi PRIVATE src/update)
+  if(IOS)
+    target_link_libraries(OwlMateUi PRIVATE "-framework UIKit")
+  endif()
   target_link_libraries(OwlMateUi PUBLIC OwlMateReleases)
   # Releases are signed with a key that only the maintainer has, see docs/building.md. Without its public part, the app
   # installs no new version and only links to the page of the release.
