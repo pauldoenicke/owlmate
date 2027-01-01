@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <optional>
 
 // Signatures of the checksums of a release, as the maintainer makes them with scripts/sign-release.sh
@@ -203,14 +204,26 @@ void TestReleaseSignature::signsOnlyWhatWasChecked()
     QCOMPARE(keys.exitCode(), 0);
     const QString publicPath = folder.filePath("keys/release-signing-key.pub");
     const QString privatePath = folder.filePath("keys/release-signing-key.pem");
+    // Another key pair, whose public key does not fit the private one above
+    QProcess otherKeys;
+    otherKeys.start(QStringLiteral(RELEASE_KEY_SCRIPT), {folder.filePath("other-keys")});
+    QVERIFY(otherKeys.waitForFinished(30'000));
+    QCOMPARE(otherKeys.exitCode(), 0);
     QVERIFY(QDir().mkpath(folder.filePath("bin")));
     QFile gh(folder.filePath("bin/gh"));
     QVERIFY(gh.open(QIODevice::WriteOnly));
+    // GitHub as the script uses it: a release that is a draft or not, its files, the upload, publishing, the
+    // attestations and the commit of the tag. Whatever fails here would fail on GitHub as well.
     gh.write("#!/bin/sh\n"
              "case \"$1 $2\" in\n"
+             "'release view') [ -n \"$FAKE_DRAFT\" ] || exit 1; echo \"$FAKE_DRAFT\" ;;\n"
              "'release download') while [ $# -gt 0 ]; do [ \"$1\" = --dir ] && dir=$2; shift; done\n"
              "  cp -R \"$FAKE_RELEASE\"/. \"$dir\"/ ;;\n"
-             "'release upload') cp \"$4\" \"$FAKE_UPLOADED\" ;;\n"
+             "'release upload') [ -z \"$FAKE_UPLOAD_FAILS\" ] || exit 1; cp \"$4\" \"$FAKE_UPLOADED\" ;;\n"
+             "'release edit') [ -z \"$FAKE_EDIT_FAILS\" ] || exit 1; [ -f \"$FAKE_UPLOADED\" ] || exit 1\n"
+             "  echo \"$*\" > \"$FAKE_PUBLISHED\" ;;\n"
+             "'attestation verify') echo \"$*\" >> \"$FAKE_ATTESTED\"\n"
+             "  case \"$3\" in */\"$FAKE_UNATTESTED\") exit 1 ;; esac ;;\n"
              "api*) echo \"$FAKE_COMMIT\" ;;\n"
              "*) exit 1 ;;\n"
              "esac\n");
@@ -219,6 +232,8 @@ void TestReleaseSignature::signsOnlyWhatWasChecked()
 
     const QString release = folder.filePath("release");
     const QString uploaded = folder.filePath("uploaded.sig");
+    const QString published = folder.filePath("published");
+    const QString attested = folder.filePath("attested");
     const auto writeFile = [](const QString &path, const QByteArray &content) {
         QFile file(path);
         return file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(content) == content.size();
@@ -235,21 +250,37 @@ void TestReleaseSignature::signsOnlyWhatWasChecked()
         int exitCode;
         QByteArray output;
     };
-    const auto sign = [&](const QByteArray &answer, const QByteArray &tagCommit) {
+    // What GitHub does, changed by the cases below
+    QString draft = "true";
+    QString unattested;
+    bool uploadFails = false;
+    bool editFails = false;
+    QString signingPublicKey = publicPath;
+    const auto sign = [&](const QByteArray &answer, const QByteArray &tagCommit, const QStringList &options = {},
+                          const QString &tag = QStringLiteral("v0.2.0")) {
         QFile::remove(uploaded);
+        QFile::remove(published);
+        QFile::remove(attested);
         QProcess script;
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
         environment.insert("PATH", folder.filePath("bin") + u':' + environment.value("PATH"));
         environment.insert("FAKE_RELEASE", release);
         environment.insert("FAKE_UPLOADED", uploaded);
+        environment.insert("FAKE_PUBLISHED", published);
+        environment.insert("FAKE_ATTESTED", attested);
         environment.insert("FAKE_COMMIT", QString::fromLatin1(tagCommit));
-        environment.insert("OWLMATE_PUBLIC_KEY", publicPath);
+        environment.insert("FAKE_DRAFT", draft);
+        environment.insert("FAKE_UNATTESTED", unattested);
+        environment.insert("FAKE_UPLOAD_FAILS", uploadFails ? "1" : "");
+        environment.insert("FAKE_EDIT_FAILS", editFails ? "1" : "");
+        environment.insert("OWLMATE_REPOSITORY", "example/owlmate");
+        environment.insert("OWLMATE_PUBLIC_KEY", signingPublicKey);
         environment.insert("OWLMATE_CLONE", clone);
         environment.insert("OWLMATE_GIT_URL", gitUrl);
         environment.insert("OWLMATE_WORK_DIR", work);
         script.setProcessEnvironment(environment);
         script.setProcessChannelMode(QProcess::MergedChannels);
-        script.start(QStringLiteral(SOURCE_FOLDER "/scripts/sign-release.sh"), {"v0.2.0", privatePath});
+        script.start(QStringLiteral(SOURCE_FOLDER "/scripts/sign-release.sh"), options + QStringList{tag, privatePath});
         script.write(answer);
         script.closeWriteChannel();
         if (!script.waitForFinished(60'000))
@@ -257,69 +288,141 @@ void TestReleaseSignature::signsOnlyWhatWasChecked()
         return Run{script.exitCode(), script.readAll()};
     };
 
-    // Shows what it signs and asks
+    const auto readFile = [](const QString &path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    };
+    const auto nothingDone = [&] { return !QFile::exists(uploaded) && !QFile::exists(published); };
+
+    // A draft: shows what it signs, asks, signs, uploads and only then publishes
     QVERIFY(publish("new version\n"));
     Run run = sign("y\n", commit);
     QVERIFY2(run.exitCode == 0, run.output.constData());
     QVERIFY(run.output.contains(commit));
     QVERIFY(run.output.contains("OwlMate-0.2.0-linux-x86_64.AppImage"));
-    QFile signature(uploaded);
-    QVERIFY(signature.open(QIODevice::ReadOnly));
+    QVERIFY(run.output.contains("draft"));
     QFile publicKey(publicPath);
     QVERIFY(publicKey.open(QIODevice::ReadOnly));
-    QFile sums(release + "/SHA256SUMS");
-    QVERIFY(sums.open(QIODevice::ReadOnly));
-    QCOMPARE(checkSignature(sums.readAll(), signature.readAll(), publicKey.readAll()), SignatureCheck::Valid);
+    const QByteArray publicPem = publicKey.readAll();
+    QCOMPARE(checkSignature(readFile(release + "/SHA256SUMS"), readFile(uploaded), publicPem), SignatureCheck::Valid);
+    QCOMPARE(readFile(published).trimmed(), QByteArray("release edit v0.2.0 --repo example/owlmate --draft=false --latest"));
+    // Every file was checked, SHA256SUMS included, for this workflow, main and the commit of the tag.
+    const QList<QByteArray> checks = readFile(attested).trimmed().split('\n');
+    QCOMPARE(checks.size(), 2);
+    for (const QByteArray &name : {QByteArray("/OwlMate-0.2.0-linux-x86_64.AppImage "), QByteArray("/SHA256SUMS ")}) {
+        const auto found = std::find_if(checks.begin(), checks.end(), [&](const QByteArray &line) { return line.contains(name); });
+        QVERIFY2(found != checks.end(), name.constData());
+        QVERIFY2(found->endsWith(" --repo example/owlmate --signer-workflow example/owlmate/.github/workflows/release.yml"
+                                 " --source-ref refs/heads/main --source-digest "
+                                 + commit + " --deny-self-hosted-runners"),
+                 found->constData());
+    }
     // Without a yes nothing
     for (const QByteArray &answer : {QByteArray(), QByteArray("\n"), QByteArray("n\n")}) {
         run = sign(answer, commit);
         QVERIFY2(run.exitCode != 0, run.output.constData());
-        QVERIFY(!QFile::exists(uploaded));
+        QVERIFY(nothingDone());
     }
+    // A file without a valid attestation, SHA256SUMS as well
+    for (const QString &name : {QStringLiteral("OwlMate-0.2.0-linux-x86_64.AppImage"), QStringLiteral("SHA256SUMS")}) {
+        unattested = name;
+        run = sign("y\n", commit);
+        QVERIFY2(run.exitCode != 0, run.output.constData());
+        QVERIFY2(run.output.contains("No valid attestation"), run.output.constData());
+        QVERIFY(!run.output.contains("Release:  "));
+        QVERIFY(nothingDone());
+    }
+    // Releases from before the attestations only with the option, and with a warning
+    run = sign("y\n", commit, {"--no-attestations"});
+    QVERIFY2(run.exitCode == 0, run.output.constData());
+    QVERIFY2(run.output.contains("WARNING: --no-attestations"), run.output.constData());
+    QVERIFY(!QFile::exists(attested));
+    QVERIFY(QFile::exists(uploaded));
+    QVERIFY(QFile::exists(published));
+    unattested.clear();
+    // A signature that does not fit the key of the app
+    signingPublicKey = folder.filePath("other-keys/release-signing-key.pub");
+    run = sign("y\n", commit);
+    QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY2(run.output.contains("does not fit"), run.output.constData());
+    QVERIFY(nothingDone());
+    signingPublicKey = publicPath;
+    // The upload fails: still a draft
+    uploadFails = true;
+    run = sign("y\n", commit);
+    QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY(nothingDone());
+    uploadFails = false;
+    // Publishing fails after the upload: says what to run
+    editFails = true;
+    run = sign("y\n", commit);
+    QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY(QFile::exists(uploaded));
+    QVERIFY(!QFile::exists(published));
+    QVERIFY2(run.output.contains("gh release edit v0.2.0 --repo example/owlmate --draft=false --latest"), run.output.constData());
+    editFails = false;
+    // A release that is published already gets the signature and stays as it is.
+    draft = "false";
+    run = sign("y\n", commit);
+    QVERIFY2(run.exitCode == 0, run.output.constData());
+    QVERIFY2(run.output.contains("already published"), run.output.constData());
+    QCOMPARE(checkSignature(readFile(release + "/SHA256SUMS"), readFile(uploaded), publicPem), SignatureCheck::Valid);
+    QVERIFY(!QFile::exists(published));
+    // No release at all
+    draft.clear();
+    run = sign("y\n", commit);
+    QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY(nothingDone());
+    draft = "true";
+    // A draft whose tag does not exist on GitHub
+    run = sign("y\n", commit, {}, "v0.3.0");
+    QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY2(run.output.contains("has no tag v0.3.0"), run.output.constData());
+    QVERIFY(nothingDone());
     // A file that does not fit its checksum
     QVERIFY(publish("other version\n"));
     run = sign("y\n", commit);
     QVERIFY2(run.exitCode != 0, run.output.constData());
-    QVERIFY(!QFile::exists(uploaded));
+    QVERIFY(nothingDone());
     // A file that SHA256SUMS does not cover
     QVERIFY(publish("new version\n"));
     QVERIFY(writeFile(release + "/OwlMate-0.2.0-extra.zip", "extra"));
     run = sign("y\n", commit);
     QVERIFY2(run.exitCode != 0, run.output.constData());
-    QVERIFY(!QFile::exists(uploaded));
+    QVERIFY(nothingDone());
     // Names are compared as they are: the dot of this one would match the dash of the listed one in a pattern.
     QVERIFY(publish("new version\n"));
     QVERIFY(writeFile(release + "/OwlMate.0.2.0-linux-x86_64.AppImage", "extra"));
     run = sign("y\n", commit);
     QVERIFY2(run.exitCode != 0, run.output.constData());
-    QVERIFY(!QFile::exists(uploaded));
+    QVERIFY(nothingDone());
     // Hidden files count as well.
     QVERIFY(publish("new version\n"));
     QVERIFY(writeFile(release + "/.hidden", "extra"));
     run = sign("y\n", commit);
     QVERIFY2(run.exitCode != 0, run.output.constData());
-    QVERIFY(!QFile::exists(uploaded));
+    QVERIFY(nothingDone());
     // GitHub names another commit than git, even one on main
     QVERIFY(publish("new version\n"));
     run = sign("y\n", parent);
     QVERIFY2(run.exitCode != 0, run.output.constData());
-    QVERIFY(!QFile::exists(uploaded));
+    QVERIFY(nothingDone());
     // A commit that nobody knows
     run = sign("y\n", QByteArray(40, '0'));
     QVERIFY2(run.exitCode != 0, run.output.constData());
-    QVERIFY(!QFile::exists(uploaded));
+    QVERIFY(nothingDone());
     // The tag was moved on GitHub after this clone had fetched it.
     QVERIFY(runGit({"-C", maker, "tag", "-f", "v0.2.0", QString::fromLatin1(parent)}));
     QVERIFY(runGit({"-C", maker, "push", "-q", "-f", origin, "v0.2.0"}));
     run = sign("y\n", parent);
     QVERIFY2(run.exitCode != 0, run.output.constData());
-    QVERIFY(!QFile::exists(uploaded));
+    QVERIFY(nothingDone());
     // GitHub cannot be reached.
     gitUrl = folder.filePath("missing.git");
     run = sign("y\n", parent);
     QVERIFY2(run.exitCode != 0, run.output.constData());
     QVERIFY2(run.output.contains("could not be reached"), run.output.constData());
-    QVERIFY(!QFile::exists(uploaded));
+    QVERIFY(nothingDone());
     // The work folder, on a disk of choice, is empty again.
     QCOMPARE(QDir(work).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), QStringList());
 }
