@@ -116,7 +116,7 @@ An independent agent without prior knowledge reviewed both branches on 2026-12-2
 ```text
 You are taking over OwlMate (repo pauldoenicke/owlmate). First read .claude/CLAUDE.md, .claude/handover.md, .claude/handover.local.md, .claude/plan.md and .claude/ui-rules.md.
 
-First check the "Open topics" in .claude/handover.md: which of them are done? Then do the next work package of the order in the plan, at the moment number 22 (updates of the app).
+First check the "Open topics" in .claude/handover.md: which of them are done? Then do the next work package of the order in the plan, at the moment number 12 (packages with icons and licenses, web output).
 
 You are the orchestrator: work in a worktree of its own, one subagent implements, you read the diff and run all tests yourself, a second subagent without prior knowledge reviews. Every fixed bug gets a test that failed before. Tests by hand on devices go into work package 26, do not ask me for them in between.
 
