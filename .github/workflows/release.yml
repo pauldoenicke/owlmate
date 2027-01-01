@@ -132,12 +132,21 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
       - name: Create the release as a draft
         run: |
-          # GitHub allows several drafts with the same tag. A rerun of this job must not add one.
-          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft > /dev/null 2>&1; then
-            echo "The release v$VERSION exists already, from an earlier attempt of this run."
-          else
+          # GitHub allows several drafts with the same tag, so a rerun of this job must not add one.
+          # A draft of an earlier attempt may lack files, because gh keeps a draft whose upload failed.
+          if draft=$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> "$RUNNER_TEMP/error"); then
+            if [ "$draft" != true ]; then
+              echo "::error::v$VERSION is already published. Nothing was changed."
+              exit 1
+            fi
+            echo "The draft v$VERSION exists already, from an earlier attempt of this run. Its files are replaced."
+            gh release upload "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          elif grep -q 'release not found' "$RUNNER_TEMP/error"; then
             gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
               --title "OwlMate $VERSION" --generate-notes
+          else
+            echo "::error::GitHub could not say whether v$VERSION exists: $(cat "$RUNNER_TEMP/error")"
+            exit 1
           fi
           message="v$VERSION is a draft and stays invisible until it is signed. Sign and publish it with: scripts/sign-release.sh v$VERSION <private key>"
           echo "::warning::$message"
