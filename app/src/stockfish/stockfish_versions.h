@@ -2,11 +2,11 @@
 #pragma once
 
 #include "engine/update/engine_updater.h"
+#include "update/daily_check.h"
 
 #include <QDateTime>
 #include <QObject>
 #include <QQmlEngine>
-#include <QTimer>
 #include <QUrl>
 
 #include <memory>
@@ -79,8 +79,8 @@ public:
     QString text() const;
     double progress() const;
     QString lastCheckText() const;
-    bool checksDaily() const { return checksDaily_; }
-    bool asksForChecks() const { return asksForChecks_; }
+    bool checksDaily() const { return daily_.isEnabled(); }
+    bool asksForChecks() const { return daily_.isAsking(); }
     void setChecksDaily(bool checks);
     QList<StockfishVersion> versions() const;
 
@@ -110,7 +110,6 @@ private:
     // Newer than everything on this device
     bool isNewest(const QString &version) const;
     void offerIfNewer(const Release &newest);
-    bool isCheckDue() const;
     void handleFailure(const UpdateError &error);
     void rememberCheck();
     bool isLocked() const;
@@ -118,7 +117,7 @@ private:
     AnalysisSettings *const settings_;
     GameAnalysis *const analysis_;
     std::unique_ptr<EngineUpdater> updater_;
-    QTimer timer_;
+    DailyCheck daily_{QStringLiteral("stockfish")};
     State state_ = Idle;
     QString problem_;
     bool searchFailed_ = false; // The problem concerns the search and not an installation.
@@ -127,7 +126,4 @@ private:
     int percent_ = 0;
     QString installed_; // since the last action
     bool quiet_ = false; // Nobody has asked for this search.
-    bool checksDaily_ = false;
-    bool asksForChecks_ = true;
-    QDateTime lastCheck_;
 };

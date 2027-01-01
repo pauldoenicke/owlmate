@@ -3,15 +3,9 @@
 
 #include "engine/uci/installed_engines.h"
 #include "engine/update/archive.h"
+#include "releases/file_checksum.h"
 
-#include <QCryptographicHash>
 #include <QFile>
-
-namespace {
-
-constexpr qint64 kChunk = 1024 * 1024;
-
-} // namespace
 
 std::optional<UpdateError> unpackVerified(const QString &archive, const Release &release, const QString &folder,
                                           const UpdateSettings &settings, const std::atomic_bool &cancelled)
@@ -19,15 +13,11 @@ std::optional<UpdateError> unpackVerified(const QString &archive, const Release 
     QFile file(archive);
     if (!file.open(QIODevice::ReadOnly))
         return UpdateError{UpdateError::Code::CannotWrite, file.errorString()};
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    while (!file.atEnd() && !cancelled) {
-        const QByteArray data = file.read(kChunk);
-        if (data.isEmpty())
-            return UpdateError{UpdateError::Code::CannotWrite, file.errorString()};
-        hash.addData(data);
-    }
-    if (release.sha256.isEmpty() || hash.result() != release.sha256)
-        return UpdateError{UpdateError::Code::WrongChecksum, QString::fromLatin1(hash.result().toHex())};
+    const std::optional<QByteArray> sum = sha256Of(file, cancelled);
+    if (!sum && !cancelled)
+        return UpdateError{UpdateError::Code::CannotWrite, file.errorString()};
+    if (release.sha256.isEmpty() || sum != release.sha256)
+        return UpdateError{UpdateError::Code::WrongChecksum, QString::fromLatin1(sum.value_or(QByteArray()).toHex())};
 
     // The same open file, so nobody can exchange it in between.
     file.seek(0);

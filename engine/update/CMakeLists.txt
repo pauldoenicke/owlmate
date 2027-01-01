@@ -36,19 +36,16 @@ qt_add_library(OwlMateEngineUpdate STATIC
   folder_removal.h
   gzip_reader.cpp
   gzip_reader.h
-  http_transfer.cpp
-  http_transfer.h
   patient_rename.cpp
   patient_rename.h
   release.cpp
   release.h
   tar_archive.cpp
   tar_archive.h
-  update_error.h
   update_settings.h
   verified_archive.cpp
   verified_archive.h
   zip_archive.cpp
   zip_archive.h
 )
-target_link_libraries(OwlMateEngineUpdate PUBLIC OwlMateEngine Qt6::Network PRIVATE miniz)
+target_link_libraries(OwlMateEngineUpdate PUBLIC OwlMateEngine OwlMateReleases PRIVATE miniz)

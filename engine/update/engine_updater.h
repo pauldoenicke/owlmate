@@ -2,9 +2,9 @@
 #pragma once
 
 #include "engine/update/engine_trial.h"
-#include "engine/update/http_transfer.h"
+#include "releases/http_transfer.h"
 #include "engine/update/release.h"
-#include "engine/update/update_error.h"
+#include "releases/update_error.h"
 #include "engine/update/update_settings.h"
 
 #include <QBuffer>

@@ -63,7 +63,7 @@ Except for the browser, it also downloads the source code of libdatachannel, lib
 
 A failed download is tried again up to four times within about a minute, because servers sometimes refuse requests for a moment. After that, configuring stops and names the address and the reason. A wrong checksum stops it at once. Files that are already there with the right checksum are not loaded again.
 
-Pictures of the user interface in all important window sizes, in light and dark, without opening a window. With `search`, `analysis`, `coach`, `desktop`, `stockfish`, `friend` or `presentation` as a second argument, only that part is included. Analysis and coach use the real Stockfish and need about a minute each:
+Pictures of the user interface in all important window sizes, in light and dark, without opening a window. With `search`, `analysis`, `coach`, `desktop`, `stockfish`, `update`, `friend` or `presentation` as a second argument, only that part is included. Analysis and coach use the real Stockfish and need about a minute each:
 
 ```bash
 cmake --build build --target screenshots
@@ -133,6 +133,30 @@ On Linux CPack also needs `appimagetool` and `patchelf`. For a universal macOS a
 A package only offers the app for PGN files, it never makes it the default. To try the Linux entry without changing your own desktop, install into a folder of its own and point `XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` to it before calling `update-desktop-database` and `gio launch`.
 
 A Qt from the Linux distribution (prefix `/usr`) is not bundled. Use the Qt from qt.io for packages that should run elsewhere.
+
+## Signing a release
+
+The app installs a new version of itself only if `SHA256SUMS` of the release carries a valid signature of the maintainer, see [architecture.md](architecture.md#new-versions-of-the-app). The private key exists only on the computer of the maintainer. It never goes into the repository, into GitHub Secrets, into a workflow or into a test. The tests make their own keys while they run.
+
+**Once**, create the key pair in a folder outside the repository, for example on an encrypted disk. The script refuses folders inside this or any other git repository and never overwrites a key:
+
+```bash
+scripts/release-key.sh <folder outside the repository>
+```
+
+It prints the path of the public key. Copy that file to `packaging/release-signing-key.pub` and commit it. Only builds that contain it can install new versions themselves. Keep a backup of the private key in a second safe place: without it, no further version can be signed, and every installed app would need a new one by hand.
+
+**After every release**, sign it. A signature vouches for every file of the release, so first run `git fetch`, then:
+
+```bash
+scripts/sign-release.sh v0.2.0 <folder>/release-signing-key.pem
+```
+
+The script downloads every file of the release with `gh`, several hundred megabytes in all. They go to a temporary folder in `$TMPDIR` or `/tmp`, which may be a small RAM disk. `OWLMATE_WORK_DIR=<folder on a disk>` puts it elsewhere. The folder is deleted at the end. The script compares each file with `SHA256SUMS`. It refuses lines of another form and files that `SHA256SUMS` does not list, hidden ones included, comparing names exactly. It fetches the tag with git, always from `https://github.com/<repository>.git` and not from whatever `origin` names, and says so if GitHub cannot be reached. It refuses if git and GitHub name different commits, if the tag here differs from the one on GitHub, or if the commit is not part of `origin/main` in this clone. Then it shows the tag, the commit with its title, `origin/main` and `SHA256SUMS`, and asks. Compare this with what you released. Only after `y` does it sign with `openssl`, check the signature against `packaging/release-signing-key.pub` and upload `SHA256SUMS.sig`.
+
+**What the script cannot notice:** The packages are built by GitHub and published before they are signed. Whoever can change the release in between, for example with a taken over account or token, can replace the packages and `SHA256SUMS` together, so that they match each other. As long as the tag still names the right commit on `main`, every check passes and the script signs the replaced files. The signature then only proves that the maintainer signed them, not that GitHub built them from that commit. Sign soon after the release, and stop if anything about the release looks unexpected, for example its time or the sizes of its files.
+
+Until then, apps that contain the key do not offer the new version at all, because they could not install it. Apps built without a key show it with a link to its page. If the key is lost or may be known to others, create a new one, publish a version with the new public key, and install that version by hand everywhere. A signature of the old key can no longer be trusted.
 
 ## Continuous integration
 

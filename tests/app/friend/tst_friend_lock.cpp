@@ -9,6 +9,7 @@
 #include "game/session_keeper.h"
 #include "load/incoming_games.h"
 #include "load/recent_games.h"
+#include "update/app_updates.h"
 
 #include <QClipboard>
 #include <QDirIterator>
@@ -148,6 +149,9 @@ void TestFriendLock::checkLocked(FriendWindow &app)
     QVERIFY(app.analysis()->isLocked());
     QVERIFY(app.coach()->state() == Coach::Locked);
     QVERIFY(!app.singleton<BestMove>("BestMove")->isActive());
+    // No new version of the app either
+    QVERIFY(app.singleton<AppUpdates>("AppUpdates")->isBlocked());
+    QVERIFY(!app.singleton<AppUpdates>("AppUpdates")->canDownload());
 
     // Menu, if the window has one
     if (QQuickItem *bar = app.item("AppMenuBar")) {
@@ -155,7 +159,7 @@ void TestFriendLock::checkLocked(FriendWindow &app)
         QCOMPARE(menus, QStringList({"&Datei", "&Partie", "&Ansicht"}));
         QObject *commands = bar->property("commands").value<QObject *>();
         for (const char *name : {"newGame", "open", "input", "example", "results", "filter", "analyze", "keyMove", "betterMove",
-                                 "lines", "bestMove", "bar", "coach", "overview", "analysisSettings", "stockfish"})
+                                 "lines", "bestMove", "bar", "coach", "overview", "analysisSettings", "stockfish", "appUpdate"})
             QVERIFY2(!commands->property(name).value<QObject *>()->property("enabled").toBool(), name);
     }
     // Shortcuts
@@ -293,6 +297,7 @@ void TestFriendLock::afterTheGameEverythingIsBack()
     friends_->begin();
     friends_->play({{"f2", "f3"}, {"e7", "e5"}, {"g2", "g4"}, {"d8", "h4"}});
     QVERIFY(!ben().analysis()->isLocked());
+    QVERIFY(!ben().singleton<AppUpdates>("AppUpdates")->isBlocked());
     QCOMPARE(engines_->count, 0);
     ben().press("Partie analysieren");
     ben().analysis()->start();

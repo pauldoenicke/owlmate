@@ -12,6 +12,7 @@ OwlMate is one native Qt application. All platforms share the C++ code and the Q
 | `sources/` | Where games come from: Chess.com, links, PGN and FEN |
 | `room/` | Games against a friend: host, participants, protocol, fair play checks. Without network and user interface |
 | `connections/` | Connections between the apps for a room: WebRTC, the exchange before it, and one within the app |
+| `releases/` | Releases on GitHub: list, download with limits, checksums and signatures. Used for Stockfish and for the app itself |
 | `tests/` | Tests, structured like the modules |
 | `packaging/` | One folder per platform with everything that is only needed for packages |
 | `cmake/` | Shared CMake modules |
@@ -38,7 +39,11 @@ flowchart LR
   engine --> qtCore[Qt Core]
   ui -. desktop .-> update[OwlMateEngineUpdate]
   update --> engine
-  update --> network
+  update --> releases[OwlMateReleases]
+  ui -. not in the browser .-> releases
+  releases --> network
+  releases --> mbedtls[Mbed TLS]
+  releasesTests[tests/releases] --> releases
   tests[tests/app] --> ui
   ui --> qt[Qt Quick, Qt Svg]
   ui --> core
@@ -513,7 +518,8 @@ The desktop app finds newer versions of Stockfish and installs them. Phones only
 | Part | Responsible for |
 |---|---|
 | `engine/uci/installed_engines.*` | Folder of the added versions: `<data of the app>/stockfish/<version>/` with program and license text |
-| `engine/update/` | Library `OwlMateEngineUpdate`: list of releases, download, checksum, unpacking, trial |
+| `engine/update/` | Library `OwlMateEngineUpdate`: choice of a release, checksum, unpacking, trial |
+| `releases/` | Library `OwlMateReleases`, shared with the updates of the app: list of releases, download from GitHub, checksums, errors |
 | `app/src/stockfish/` | `StockfishVersions`: when to look, what to offer, all texts |
 | `app/qml/stockfish/` | Page with the versions, questions before a download and a removal |
 
@@ -539,6 +545,56 @@ flowchart LR
 - **Protection of the system:** The app neither sets nor removes the quarantine attribute of macOS and does not sign anything. If Gatekeeper, a virus scanner or a missing right to execute files prevents the start, the trial fails, and the previous version stays.
 - **What this does not protect against:** Checksum and file both come from GitHub. The comparison finds damaged and incomplete downloads and changes on the way, but whoever controls the account of the Stockfish project or GitHub itself can change both. There is no signature that the app could check. The trial starts the program with the rights of the user, so it is no protection against malicious code either. Other programs of the same user can change the installed versions at any time, as they can change the app itself. If a program starts others during the trial, only the program itself is ended. Stockfish does not do that.
 - **Rights:** For every version there are links to its source code and to its license text. The text of an added version comes from its archive and is available offline.
+
+#### New versions of the app
+
+Everywhere except in the browser, which always loads the published version, the app finds its own newer versions. `APP_UPDATES` leaves everything out in the browser, including the menu entry.
+
+| Part | Responsible for |
+|---|---|
+| `releases/` | List of releases, download with limits and abort, SHA-256, the list `SHA256SUMS` and its signature |
+| `app/src/update/` | `AppUpdater` finds, loads and checks a version. `AppInstaller` installs it in the way of the system. `AppUpdates` decides when, blocks during a game against a friend and writes all texts |
+| `app/qml/update/` | Page with version, what is new, size, progress and buttons, and the notice after a search that nobody waited for |
+| `scripts/release-key.sh`, `scripts/sign-release.sh` | Key pair of the maintainer and the signature of a release, see [building.md](building.md#signing-a-release) |
+
+**When:** Only when the user asks, in the menu „Datei“ with „Nach Updates suchen …“, beside „Beenden“ because a fifth menu does not fit at 480 px with large text, or under „Aussehen“, or at most once a day if the user has agreed. The question and the switch work as for Stockfish, with the same `DailyCheck` but separate settings. Without an answer, the app never contacts GitHub on its own. A search that nobody waited for shows only a notice if it found a version that the user has not dismissed yet, and no failures.
+
+**What is offered:** The newest release of `pauldoenicke/owlmate` whose tag is `v` and a version strictly newer than `APP_VERSION`, compared as in semver.org with pre-release parts. Drafts and pre-releases never count, and an entry without these fields counts as both. The file is the one named `OwlMate-<version>-<system>` for the running system, for example `linux-x86_64.AppImage`. Without one, only the page of the release is offered. The release notes are shown as plain text, at most 3000 characters. A release is published before the maintainer signs it, so an app that contains a key ignores releases without `SHA256SUMS.sig`. It would only fail with them. An app without a key offers them with the link to the page.
+
+**Trust:** The checksums of GitHub alone protect only against damage. Whoever controls the GitHub account or the workflow could change file and checksum together. That is why the maintainer signs the file `SHA256SUMS` of every release on his own computer, with a key that exists nowhere else: neither in the repository nor in GitHub Secrets nor in the workflows. The app contains the public key (`packaging/release-signing-key.pub`, compiled in as `:/release/signing-key.pem`) and installs only if all of this holds:
+
+1. The app contains a public key. A build without one installs nothing and links to the page of the release.
+2. `SHA256SUMS.sig` is an ECDSA signature with P-256 and SHA-256 over `SHA256SUMS` that fits this key. Mbed TLS checks it, the same library that already encrypts the games against a friend.
+3. `SHA256SUMS` has exactly one line for the file, and the file has this checksum after the download. If GitHub states a `digest`, it has to match as well.
+
+Otherwise nothing is installed, the reason is shown in German, and the page of the release is linked. A file with a wrong checksum is deleted.
+
+```mermaid
+flowchart LR
+  list[list of releases] --> sums[SHA256SUMS] --> sig[SHA256SUMS.sig] --> verify[signature] --> file[download] --> sha[SHA-256] --> ready[ready] --> click[click] --> install[install]
+```
+
+- **Servers and limits:** As for Stockfish: only https, only `api.github.com`, `github.com` and its two servers for files, also after redirects. Addresses are built from the tag. The list may have 4 MB, `SHA256SUMS` 64 KB, the signature 1 KB, the file 600 MB, and it must not be larger than GitHub states. A download without progress for 30 seconds ends.
+- **Interruptions:** The download is kept as `.part` in `<data of the app>/app-update/` and continued. Only one version waits there at a time. Before the download, the app checks that twice the size is free. The AppImage checks the folder of its copy again before the copy, because it may be on another disk. If the system does not tell the free space, it goes on, and a full disk shows up while copying.
+- **Several windows:** The window that loads takes the lock file `app-update/.lock` (`QLockFile`) and keeps it as long as its file waits for the installation. Another window then gets „Busy“ with its own text and deletes nothing. A lock never gets stale by its age, because a download may take long. On the desktop, a lock whose process has ended counts as left over, as far as `QLockFile` can tell. Phones run the app only once, and after the system has ended it, its process number soon belongs to another app started by the same program. So there is no lock on Android and iOS, and a leftover one is deleted. „Download verwerfen“ deletes a waiting version and frees the folder, so that a newer release can be found. It sits below the other buttons, asks first, and is not offered during a game against a friend or a presentation.
+- **While a version waits** no search starts, neither the daily one nor „Jetzt suchen“, which is hidden then. A search would forget the checked file, maybe while the question about unsaved games is open. After a version was installed but this window stays for a game, no search starts either, because it would offer the version that already runs in the other window. After Android or the Finder got the file, nothing may have been installed, because the user can cancel there. So the file can be installed again or discarded, and then a search starts again. `install()` always ends with `installEnded()`, also if there is nothing to install.
+- **Never during a game against a friend or a presentation:** `AppUpdates` follows `GameAnalysis.locked` and `Presentation.active`. If one of them begins, a search or download ends at once and the page says why. Whatever was loaded stays for later. Such a game can also begin while the installation runs. So every installer asks the lock again right before each step that cannot be taken back: before the system gets the file, before the old version is moved, and while the new one starts. If it is on, the old version stays or comes back and the new one is ended. If the new one has already answered, the app does not quit, and the page says that the new version runs in its own window. The old version then stays on the disk, because the running app may still need its files, and the next installation removes it.
+- **Unsaved games** are asked about first with the question that appears before quitting. On a phone, the app keeps them for the next start instead, as when the system ends it. Settings and games are in other folders and stay.
+- **Nothing without a click:** Searching, loading and installing are separate steps. Loading is asked about first.
+
+**Installing** depends on the system. The code for it is behind the interface `AppInstaller`, and the logic of Linux and macOS runs in the tests on Linux.
+
+| System | Way |
+|---|---|
+| Linux | The AppImage in `$APPIMAGE` is replaced: the checked file is copied beside it, checked again, renamed into its place, and started. The old one waits as `.<name>.old` until the new one has shown its window. If it does not within 30 seconds, the new one is ended and the old one comes back. `$APPIMAGE` only counts if `$APPDIR` is set and the running program lies inside it, compared after resolving links, because programs that another AppImage starts inherit its variables. Otherwise, or without the right to write beside it, only the page is offered |
+| Windows | The installer is checked again and started, and the app ends so that its files are free. The installer replaces the app and starts it |
+| macOS | The `.dmg` is checked again. `hdiutil` attaches it read-only and without the Finder, `ditto` copies `OwlMate.app` beside the running one, then it is replaced and started as on Linux. If anything fails, or the folder is not writable, the `.dmg` is opened in the Finder and the page explains the steps |
+| Android | The `.apk` is checked again and goes to the system through a `FileProvider`, which asks the user. Without the permission to install apps, the settings of the system open, and the page explains it. C++ calls `AppInstall.install()` with the JNI signature written out in `android_install_call.h`, and only from an Activity. Its answer zero means failure, because a call that does not reach Java also returns zero |
+| iPhone | The system does not allow it. The page links to the release |
+
+**Confirmation of the start:** The old version starts the new one with the variable `OWLMATE_UPDATE_STARTED`, which names a file that does not exist yet. The new one creates it once its window has loaded and removes the variable, so that programs it starts do not answer in its place.
+
+**What this does not protect against:** Whoever has the private key of the maintainer can sign anything, so it must never leave his computer. The maintainer signs after the release was published. If somebody replaced its files and `SHA256SUMS` together on GitHub in between, while the tag still names the right commit on `main`, the script cannot notice it and signs what is there, see [building.md](building.md#signing-a-release). The installation runs with the rights of the user. Other programs of the same user can change the app at any time anyway. A new version that has not answered after 30 seconds is ended by its process number, never by its name. Before that, the app checks that the number still belongs to it: on Linux by the marker in its environment, on macOS by its path. Other windows of the old version keep running until they are closed.
 
 ### Sources of games
 
@@ -839,7 +895,7 @@ New dependencies need a license that is compatible with GPL-3.0.
 | [libdatachannel](https://github.com/paullouisageneau/libdatachannel) 0.25.0 with [libjuice](https://github.com/paullouisageneau/libjuice) 1.7.6 | MPL-2.0 | all platforms except the browser |
 | [usrsctp](https://github.com/sctplab/usrsctp), commit 6a768c46 | BSD-3-Clause | all platforms except the browser |
 | [plog](https://github.com/SergiusTheBest/plog), commit 94899e0b | MIT | all platforms except the browser |
-| [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) 4.1.2 | Apache-2.0 or GPL-2.0-or-later | all platforms except the browser |
+| [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) 4.1.2 | Apache-2.0 or GPL-2.0-or-later | all platforms except the browser, also for the signatures of releases |
 | Stockfish 19 with incbin | GPL-3.0-or-later, Unlicense | all platforms |
 | Stockfish.js 19.0.2 | GPL-3.0 | browser |
 | [OpenSSL](https://openssl-library.org) 3.5.10, on Linux 3.0.13 from Ubuntu 24.04 | Apache-2.0 | Android, Linux |

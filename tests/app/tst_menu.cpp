@@ -123,8 +123,8 @@ void TestMenu::shortcutsAreUnique()
     };
     for (const auto &[name, command] : allCommands().asKeyValueRange()) {
         const QList<QKeySequence> keys = keysOf(command);
-        // Only one entry has none, and it is not dangerous to say so.
-        QCOMPARE(keys.isEmpty(), name == QStringLiteral("clearRecentGames"));
+        // Only these have none: one is not dangerous to say so, the other is rarely needed, as in other apps.
+        QCOMPARE(keys.isEmpty(), name == QStringLiteral("clearRecentGames") || name == QStringLiteral("appUpdate"));
         for (const QKeySequence &sequence : keys) {
             QVERIFY2(!sequence.isEmpty(), qPrintable(name));
             QVERIFY2(claim(sequence, name), qPrintable(name + " and " + owners.value(sequence.toString(QKeySequence::PortableText))));

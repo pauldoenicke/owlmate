@@ -12,6 +12,12 @@ foreach(name IN ITEMS friend_connection friend_game friend_lock friend_questions
     TIMEOUT 300
   )
 endforeach()
+# It installs new versions of the app with the fakes of tests/app/update.
+if(APP_UPDATES)
+  target_sources(tst_presentation PRIVATE ../update/fake_app_github.h ../update/fake_installer.h)
+  target_link_libraries(tst_presentation PRIVATE TF-PSA-Crypto::tfpsacrypto)
+  target_include_directories(tst_presentation PRIVATE "${PROJECT_SOURCE_DIR}")
+endif()
 # friend_text only reads and writes settings.
 needs_own_data_folder(app.friend_connection app.friend_game app.friend_lock app.friend_questions app.friend_saving
   app.friend_view app.presentation)

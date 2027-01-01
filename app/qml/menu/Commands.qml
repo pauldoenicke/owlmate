@@ -14,6 +14,8 @@ QtObject {
     property int bottomSide: 0
     // Phones and browsers neither have files that stay in their place nor further versions of Stockfish.
     property bool desktop: false
+    // The browser always loads the published version, everywhere else the app looks for new ones.
+    property bool updates: false
 
     signal openRequested
     signal saveRequested
@@ -32,6 +34,7 @@ QtObject {
     signal appearanceRequested
     signal analysisSettingsRequested
     signal stockfishRequested
+    signal appUpdateRequested
     // coach, moves or overview
     signal tabRequested(name: string)
     signal fullScreenRequested
@@ -466,6 +469,14 @@ QtObject {
         available: root.desktop
         enabled: available
         onTriggered: root.fullScreenRequested()
+    }
+    // Rarely needed, so without a shortcut, as usual for it. Never during a game against a friend or a presentation.
+    readonly property Command appUpdate: Command {
+        text: qsTr("Nach Updates suchen …")
+        keys: ""
+        available: root.updates
+        enabled: available && !root.blocked && !GameAnalysis.locked && !Presentation.active
+        onTriggered: root.appUpdateRequested()
     }
     readonly property Command appearance: Command {
         text: qsTr("Aussehen …")

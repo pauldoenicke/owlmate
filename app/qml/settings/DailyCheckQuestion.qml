@@ -6,6 +6,10 @@ import QtQuick.Layouts
 Rectangle {
     id: root
 
+    property string question: qsTr("Soll OwlMate einmal am Tag nach neuen Versionen suchen?")
+
+    signal answered(yes: bool)
+
     implicitHeight: column.implicitHeight + 24
     radius: Theme.radius
     color: "transparent"
@@ -21,7 +25,7 @@ Rectangle {
 
         AppText {
             Layout.fillWidth: true
-            text: qsTr("Soll OwlMate einmal am Tag nach neuen Versionen suchen?")
+            text: root.question
             font.weight: Font.DemiBold
         }
         AppText {
@@ -37,12 +41,12 @@ Rectangle {
             AppButton {
                 width: Math.min(implicitWidth, parent.width)
                 text: qsTr("Ja, täglich")
-                onClicked: StockfishVersions.checksDaily = true
+                onClicked: root.answered(true)
             }
             AppButton {
                 width: Math.min(implicitWidth, parent.width)
                 text: qsTr("Nein")
-                onClicked: StockfishVersions.checksDaily = false
+                onClicked: root.answered(false)
             }
         }
     }
