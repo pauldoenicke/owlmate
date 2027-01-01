@@ -9,7 +9,7 @@
 # tag and its commit. It loads every file and compares it with its checksum, checks that GitHub and this clone agree
 # on the commit of the tag and that it is part of origin/main, checks with gh attestation verify that release.yml
 # built each file on main from that commit, and asks before it signs. Releases from before the attestations need
-# --no-attestations. A release that is already published gets the signature and stays as it is. The packages are
+# --no-attestations, which a draft never gets. A release that is already published gets the signature and stays as it is. The packages are
 # large, so OWLMATE_WORK_DIR may name a folder on a disk with enough space. The default is a temporary folder in
 # ${TMPDIR:-/tmp}. What it cannot notice: code that somebody brought to main himself, see docs/building.md.
 set -euo pipefail
@@ -53,6 +53,12 @@ if ! draft=$(gh release view "$tag" --repo "$repository" --json isDraft --jq .is
 fi
 if [[ $draft != true && $draft != false ]]; then
   echo "GitHub did not say whether $tag is a draft. Nothing was signed." >&2
+  exit 1
+fi
+# Every draft comes from release.yml with its attestations. A file without one there is what the check is for.
+if [[ $draft == true && $attestations == false ]]; then
+  echo "$tag is a draft, and drafts are always checked: --no-attestations is only for published releases from before" \
+    "the attestations. Nothing was signed." >&2
   exit 1
 fi
 
@@ -125,7 +131,9 @@ if [[ $attestations == true ]]; then
       --signer-workflow "$repository/.github/workflows/release.yml" --source-ref refs/heads/main \
       --source-digest "$commit" --deny-self-hosted-runners > /dev/null; then
       echo "No valid attestation shows that release.yml built $name from $commit on main. Nothing was signed." >&2
-      echo "Only for releases from before the attestations: $0 --no-attestations $tag $key" >&2
+      if [[ $draft == false ]]; then
+        echo "Only for published releases from before the attestations: $0 --no-attestations $tag $key" >&2
+      fi
       exit 1
     fi
   done
@@ -164,7 +172,11 @@ if ! openssl dgst -sha256 -verify "$public" -signature "$work/SHA256SUMS.sig" "$
   exit 1
 fi
 if ! gh release upload "$tag" "$work/SHA256SUMS.sig" --repo "$repository" --clobber; then
-  echo "The upload of SHA256SUMS.sig failed. $tag stays as it was. Run the script again." >&2
+  if [[ $draft == true ]]; then
+    echo "The upload of SHA256SUMS.sig failed. $tag stays a draft. Run the script again." >&2
+  else
+    echo "The upload of SHA256SUMS.sig failed. $tag may now have no SHA256SUMS.sig. Run the script again." >&2
+  fi
   exit 1
 fi
 echo "Signed: SHA256SUMS of $tag"

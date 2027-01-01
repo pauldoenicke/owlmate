@@ -330,15 +330,36 @@ void TestReleaseSignature::signsOnlyWhatWasChecked()
         QVERIFY2(run.exitCode != 0, run.output.constData());
         QVERIFY2(run.output.contains("No valid attestation"), run.output.constData());
         QVERIFY(!run.output.contains("Release:  "));
+        // A draft always comes from release.yml with its attestations, so there is no way around it.
+        QVERIFY2(!run.output.contains("Only for published releases"), run.output.constData());
         QVERIFY(nothingDone());
     }
-    // Releases from before the attestations only with the option, and with a warning
+    run = sign("y\n", commit, {"--no-attestations"});
+    QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY2(run.output.contains("drafts are always checked"), run.output.constData());
+    QVERIFY(!run.output.contains("Release:  "));
+    QVERIFY(nothingDone());
+    // Published releases from before the attestations: refused without the option, which it names
+    draft = "false";
+    run = sign("y\n", commit);
+    QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY2(run.output.contains("Only for published releases from before the attestations"), run.output.constData());
+    QVERIFY(nothingDone());
+    // With it, they are signed with a warning and stay as they are.
     run = sign("y\n", commit, {"--no-attestations"});
     QVERIFY2(run.exitCode == 0, run.output.constData());
     QVERIFY2(run.output.contains("WARNING: --no-attestations"), run.output.constData());
     QVERIFY(!QFile::exists(attested));
     QVERIFY(QFile::exists(uploaded));
-    QVERIFY(QFile::exists(published));
+    QVERIFY(!QFile::exists(published));
+    // A failed upload may have removed the old signature already.
+    uploadFails = true;
+    run = sign("y\n", commit, {"--no-attestations"});
+    QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY2(run.output.contains("may now have no SHA256SUMS.sig"), run.output.constData());
+    QVERIFY(nothingDone());
+    uploadFails = false;
+    draft = "true";
     unattested.clear();
     // A signature that does not fit the key of the app
     signingPublicKey = folder.filePath("other-keys/release-signing-key.pub");
@@ -351,6 +372,7 @@ void TestReleaseSignature::signsOnlyWhatWasChecked()
     uploadFails = true;
     run = sign("y\n", commit);
     QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY2(run.output.contains("stays a draft"), run.output.constData());
     QVERIFY(nothingDone());
     uploadFails = false;
     // Publishing fails after the upload: says what to run
