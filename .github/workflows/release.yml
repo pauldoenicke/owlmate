@@ -1,7 +1,8 @@
 name: Release
 
-# Builds the packages for all platforms and publishes them as a new version. For test packages
-# use build.yml.
+# Builds the packages for all platforms, attests their provenance and creates a new version as a
+# draft. The draft stays invisible until the maintainer signs and publishes it with
+# scripts/sign-release.sh, see docs/building.md. For test packages use build.yml.
 on:
   workflow_dispatch:
     inputs:
@@ -50,6 +51,22 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Is the last release published?
+        # The tag of a draft counts for next-version.sh, so a second draft would follow it unsigned.
+        # A tag without a published release is a draft that waits for its signature, or a run that
+        # failed after it had created the tag.
+        run: |
+          last=$(git tag --merged HEAD --sort=-v:refname | grep -m1 -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
+          if [ -n "$last" ] && ! error=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$last" --silent 2>&1); then
+            if grep -q 'HTTP 404' <<<"$error"; then
+              echo "::error::$last has no published release. Sign and publish its draft with scripts/sign-release.sh $last <private key>, or delete the draft and the tag $last, then start again."
+            else
+              echo "::error::GitHub could not say whether $last is published: $error"
+            fi
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Determine the version
         id: version
         run: |
@@ -81,21 +98,64 @@ jobs:
     permissions:
       contents: write
       actions: write
+      # Only for the attestations
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
-      - name: Publish the release with checksums
+      - name: Write the checksums
+        run: (cd dist && sha256sum -- * > SHA256SUMS)
+      - name: Attest that this workflow built the files from this commit
+        # scripts/sign-release.sh checks every file with gh attestation verify before it signs.
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Create the tag
+        # A draft gets no tag of its own, and gh release create --target would create it only when
+        # the draft is published. The tag has to exist already, so that it names this commit.
         run: |
-          (cd dist && sha256sum -- * > SHA256SUMS)
-          gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "OwlMate $VERSION" --generate-notes
+          if ! error=$(gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/v$VERSION" \
+            -f "sha=$GITHUB_SHA" --silent 2>&1); then
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq .object.sha 2> /dev/null || true)
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "::error::The tag v$VERSION could not be created on $GITHUB_SHA. It names ${existing:-nothing}: $error"
+              exit 1
+            fi
+            # A rerun of this job after a failure further down
+            echo "The tag v$VERSION already names $GITHUB_SHA."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+      - name: Create the release as a draft
+        run: |
+          # GitHub allows several drafts with the same tag, so a rerun of this job must not add one.
+          # A draft of an earlier attempt may lack files, because gh keeps a draft whose upload failed.
+          if draft=$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> "$RUNNER_TEMP/error"); then
+            if [ "$draft" != true ]; then
+              echo "::error::v$VERSION is already published. Nothing was changed."
+              exit 1
+            fi
+            echo "The draft v$VERSION exists already, from an earlier attempt of this run. Its files are replaced."
+            gh release upload "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          elif grep -q 'release not found' "$RUNNER_TEMP/error"; then
+            gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "OwlMate $VERSION" --generate-notes
+          else
+            echo "::error::GitHub could not say whether v$VERSION exists: $(cat "$RUNNER_TEMP/error")"
+            exit 1
+          fi
+          message="v$VERSION is a draft and stays invisible until it is signed. Sign and publish it with: scripts/sign-release.sh v$VERSION <private key>"
+          echo "::warning::$message"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
       - name: Remove the packages of this run from the artifact storage
-        # They are on the release now. GitHub Free includes only 500 MB for artifacts, and the
+        # They are on the draft now. GitHub Free includes only 500 MB for artifacts, and the
         # next package build would fail when that is full.
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --paginate \
