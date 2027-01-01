@@ -3,6 +3,7 @@
 #include "update/live_container.h"
 #include "update/live_container_installer.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -36,6 +37,7 @@ private slots:
     void normalModePutsTheCheckedFileIntoFiles();
     void normalModeChecksTheFileBeforeSwitching();
     void normalModeSwitchesNotDuringAGame();
+    void normalModeKeepsTheCopyWhenAGameBeginsMeanwhile();
     void normalModeReportsARefusal();
     void normalModeKeepsNothingOfAWrongFile();
     void sharedAppGetsOnlyThePage();
@@ -80,9 +82,11 @@ LiveContainerInstaller::Setup TestLiveContainer::setup(LiveContainerMode mode) c
 
 InstallResult TestLiveContainer::result(QSignalSpy &spy)
 {
-    if (!spy.wait(5000) && spy.isEmpty())
+    if (spy.isEmpty() && !spy.wait(5000) && spy.isEmpty())
         qFatal("The installer does not answer");
-    QTest::qWait(20);
+    // Every thread of the installer has ended before it answers, so a second answer could only wait in the queue.
+    QCoreApplication::sendPostedEvents();
+    QCoreApplication::processEvents();
     if (spy.size() != 1)
         qFatal("The installer answered %d times", static_cast<int>(spy.size()));
     return spy.takeFirst().at(0).value<InstallResult>();
@@ -343,6 +347,29 @@ void TestLiveContainer::normalModeSwitchesNotDuringAGame()
     QVERIFY(opener_.urls.isEmpty());
     // The file waits for the end of the game.
     QVERIFY(installer.canOpenInstallerApp());
+}
+
+void TestLiveContainer::normalModeKeepsTheCopyWhenAGameBeginsMeanwhile()
+{
+    LiveContainerInstaller installer(setup(LiveContainerMode::Normal), opener_.function());
+    // Free before the copy, locked right after it
+    int asked = 0;
+    installer.setLockCheck([&asked] { return ++asked > 1; });
+    QSignalSpy spy(&installer, &AppInstaller::finished);
+    installer.install(package("new version\n"), sum("new version\n"));
+    const InstallResult answer = result(spy);
+    QCOMPARE(answer.kind, InstallResult::Kind::Failed);
+    QCOMPARE(answer.error.code, UpdateError::Code::Locked);
+    QCOMPARE(asked, 2);
+    // Kept as after a lock before the switch, so that it can be used after the game or discarded
+    QVERIFY(installer.canOpenInstallerApp());
+    QVERIFY(QFile::exists(documents_ + "/OwlMate-0.2.0-ios-unsigniert.ipa"));
+    QVERIFY(opener_.urls.isEmpty());
+    installer.setLockCheck({});
+    installer.openInstallerApp();
+    QCOMPARE(result(spy).kind, InstallResult::Kind::HandedOver);
+    installer.discardCopies();
+    QVERIFY(QDir(documents_).isEmpty());
 }
 
 void TestLiveContainer::normalModeReportsARefusal()

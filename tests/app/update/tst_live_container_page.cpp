@@ -49,10 +49,12 @@ namespace {
 
 const QString kFilesSteps = QStringLiteral("OwlMate 0.2.0 ist geprüft und liegt in der App „Dateien“ unter „LiveContainer › Data › "
                                            "Application › 1A2B3C4D… › Documents“. Wechsle zu LiveContainer, tippe dort auf das Plus "
-                                           "oben rechts, wähle die Datei und ersetze die vorhandene App. Deine Partien und "
-                                           "Einstellungen bleiben.");
+                                           "oben links und „IPA-Datei installieren“, wähle die Datei und ersetze die vorhandene "
+                                           "App. Deine Partien und Einstellungen bleiben.");
 const QString kHandedOver = QStringLiteral("LiveContainer fragt jetzt, ob es OwlMate durch Version 0.2.0 ersetzen soll. Wähle dort die "
-                                           "vorhandene App und nicht „Neu installieren“. Deine Partien und Einstellungen bleiben.");
+                                           "vorhandene App und nicht „Neu installieren“. Schließe OwlMate danach und starte es in "
+                                           "LiveContainer neu. Deine Partien und Einstellungen bleiben. Erscheint keine Frage, wechsle "
+                                           "zu LiveContainer oder tippe noch einmal auf „An LiveContainer übergeben“.");
 
 } // namespace
 
@@ -172,7 +174,7 @@ void TestLiveContainerPage::multitaskRefusalLeadsToThePage()
     use("An LiveContainer übergeben");
     QTRY_COMPARE(updates()->state(), AppUpdates::Failed);
     QTRY_VERIFY(app_->itemWithText("LiveContainer lässt sich nicht öffnen. Lade OwlMate 0.2.0 von der Seite der Version und installiere "
-                                   "die Datei in LiveContainer mit dem Plus oben rechts."));
+                                   "die Datei in LiveContainer mit dem Plus oben links und „IPA-Datei installieren“."));
     QVERIFY(app_->itemWithText("Seite der Version öffnen")->isVisible());
     // Trying again needs no new download.
     opener_.opens = true;
@@ -223,7 +225,7 @@ void TestLiveContainerPage::normalModeRefusalKeepsTheFile()
     use("Zu LiveContainer wechseln");
     QTRY_VERIFY(app_->itemWithText("LiveContainer lässt sich nicht öffnen. Öffne LiveContainer selbst und installiere die Datei aus "
                                    "„Dateien“ unter „LiveContainer › Data › Application › 1A2B3C4D… › Documents“ mit dem Plus oben "
-                                   "rechts."));
+                                   "links und „IPA-Datei installieren“."));
     QVERIFY(QFile::exists(documents() + "/OwlMate-0.2.0-ios-unsigniert.ipa"));
     QVERIFY(app_->itemWithText("Zu LiveContainer wechseln")->isVisible());
 }

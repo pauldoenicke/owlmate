@@ -48,14 +48,14 @@ void LiveContainerInstaller::install(const QString &file, const QByteArray &sha2
         copyChecked(file, target, sha256, this, [this, target, sha256](const std::optional<UpdateError> &error) {
             if (error) {
                 finish({InstallResult::Kind::Failed, *error});
-            } else if (isLocked()) {
-                QFile::remove(target);
-                finish({InstallResult::Kind::Failed, {UpdateError::Code::Locked, target}});
-            } else {
-                prepared_ = target;
-                sha256_ = sha256;
-                finish({InstallResult::Kind::ManualSteps});
+                return;
             }
+            prepared_ = target;
+            sha256_ = sha256;
+            // As in openInstallerApp(): a game that has just begun keeps the checked copy for later, and the user can
+            // discard it.
+            finish(isLocked() ? InstallResult{InstallResult::Kind::Failed, {UpdateError::Code::Locked, target}}
+                              : InstallResult{InstallResult::Kind::ManualSteps});
         });
     });
 }

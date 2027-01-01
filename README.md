@@ -63,11 +63,11 @@ The `.ipa` is not signed and in no store. A tool signs it with your own Apple Ac
 [LiveContainer](https://github.com/LiveContainer/LiveContainer) runs apps inside itself and signs them on its own.
 
 1. Set up LiveContainer on the device, for example with SideInstaller, as its [installation guide](https://livecontainer.github.io/docs/installation) describes. For multitask mode, choose "Keep App Extensions" when installing it with SideStore or AltStore.
-2. Download the `.ipa` from the [releases page](https://github.com/pauldoenicke/owlmate/releases) to the Files app. Share or open it with LiveContainer, or tap the plus button in LiveContainer's app list and choose the file.
-3. For updates from within OwlMate, start OwlMate in multitask mode: hold its banner in LiveContainer and tap "Multitask", or turn on "Launch in Multitask Mode by Default" in LiveContainer's settings. This needs iOS 16 or newer, and LiveContainer only runs shared apps that way.
+2. Download the `.ipa` from the [releases page](https://github.com/pauldoenicke/owlmate/releases) to the Files app. Share or open it with LiveContainer, or tap the plus button at the top left of LiveContainer's app list, then "Install IPA File", and choose the file.
+3. For updates from within OwlMate, start OwlMate in multitask mode: hold its banner in LiveContainer and tap "Multitask", or turn on "Launch in Multitask Mode by Default" under "Multitask" in LiveContainer's settings. Multitask mode needs iOS 16 or newer, the section in the settings iOS 16.1 or newer.
 4. Updates: OwlMate finds a new release, downloads it and checks signature and checksum.
-   - In multitask mode, it hands the checked file to LiveContainer, which asks whether to replace OwlMate. Choose the existing app, not "Install as new".
-   - In normal mode, LiveContainer cannot install while OwlMate runs in it. After a tap on *In „Dateien“ bereitlegen*, OwlMate puts the checked file into its Documents folder, which the Files app shows under LiveContainer, and names the place. „Zu LiveContainer wechseln“ opens LiveContainer, whose plus button installs the file and asks whether to replace OwlMate.
+   - In multitask mode, it hands the checked file to LiveContainer, which asks whether to replace OwlMate. Choose the existing app, not "Install as new". Then close OwlMate and start it again in LiveContainer. If no question appears, switch to LiveContainer or tap „An LiveContainer übergeben“ again.
+   - In normal mode, LiveContainer cannot install while OwlMate runs in it. After a tap on *In „Dateien“ bereitlegen*, OwlMate puts the checked file into its Documents folder, which the Files app shows under LiveContainer, and names the place. „Zu LiveContainer wechseln“ opens LiveContainer. There the plus button at the top left and "Install IPA File" install the file and ask whether to replace OwlMate.
 
    Games and settings stay in both cases, because LiveContainer keeps the data of an app it replaces. Both ways are not yet tried on a device. A shared app outside multitask mode only gets the link to the release, because its files are not visible in Files.
 

@@ -27,8 +27,8 @@ LiveContainerMode liveContainerMode(const QString &lcHomePath, const QString &lp
 // one refuses installations (LCAppListOperations.swift:330-333).
 QByteArray liveContainerInstallUrl(const QString &file);
 
-// Switches to the list of apps of LiveContainer. LiveContainer asks the user first
-// (TweakLoader/UIKit+GuestHooks.m:448-451).
+// Switches to the list of apps of LiveContainer. LiveContainer asks the user first, unless its setting
+// LCSwitchAppWithoutAsking is on (TweakLoader/UIKit+GuestHooks.m:100-104, 448-451).
 inline constexpr char kLiveContainerListUrl[] = "livecontainer://livecontainer-launch?bundle-name=ui";
 
 // Where LiveContainer shows a folder of OwlMate in the app Files, for example
