@@ -5,6 +5,10 @@
 #include "update/app_updates.h"
 #include "update/fake_app_github.h"
 #include "update/fake_installer.h"
+#include "update/fake_opener.h"
+#include "update/live_container_installer.h"
+
+#include <QQmlProperty>
 
 namespace {
 
@@ -45,6 +49,26 @@ public:
             }
         }
         album_.setLook(Appearance::Light);
+        app().resize(kSizes.first());
+    }
+    // The iPhones of rule H5 with status bar and the bar for gestures, in light and dark, also with large text
+    void savePhones(const QString &state)
+    {
+        QQmlProperty margins(app().window(), "SafeArea.additionalMargins", qmlContext(app().window()));
+        margins.write(QVariant::fromValue(QMarginsF(0, 62, 0, 34)));
+        app().window()->setProperty("phone", true);
+        for (const auto &[mode, look] : {std::pair(Appearance::Light, "light"), std::pair(Appearance::Dark, "dark")}) {
+            for (const int textSize : {100, 200}) {
+                for (const QSize &size : {QSize(393, 852), QSize(440, 956)}) {
+                    album_.setLook(mode, textSize);
+                    album_.save(QStringLiteral("app-update-%1%2-%3x%4-%5").arg(state, textSize == 200 ? QStringLiteral("-text200") : QString())
+                                    .arg(size.width()).arg(size.height()).arg(QLatin1String(look)), size, QStringLiteral("appUpdate"));
+                }
+            }
+        }
+        album_.setLook(Appearance::Light);
+        margins.write(QVariant::fromValue(QMarginsF()));
+        app().window()->setProperty("phone", false);
         app().resize(kSizes.first());
     }
     // The page scrolls to a control with the focus.
@@ -158,6 +182,45 @@ void saveAppUpdate(const QString &folder)
     album.save(QStringLiteral("iphone"));
     album.setInstaller(new FakeInstaller({InstallWay::Manual, ManualReason::NoWritePermission, QStringLiteral("/opt/OwlMate.AppImage")}));
     album.save(QStringLiteral("no-write-permission"));
+
+    // The iPhone inside LiveContainer, in both of its modes
+    {
+        const QTemporaryDir place;
+        const QString lcHome = place.filePath(QStringLiteral("LiveContainer"));
+        const QString documents = lcHome + QStringLiteral("/Documents/Data/Application/1A2B3C4D-AAAA-BBBB-CCCC-DDDDEEEEFFFF/Documents");
+        QDir().mkpath(documents);
+        FakeOpener opener;
+        github.releases = {};
+        github.files.clear();
+        github.end = QStringLiteral("ios-unsigniert.ipa");
+        github.add({.version = QStringLiteral("0.5.0"), .notes = kNotes});
+        for (const bool multitask : {true, false}) {
+            const QString mode = multitask ? QStringLiteral("livecontainer-multitask") : QStringLiteral("livecontainer-files");
+            opener.opens = true;
+            album.restart();
+            album.updates()->setInstaller(createIosInstaller(lcHome, multitask ? place.filePath(QStringLiteral("LiveProcess")) : QString(),
+                                                             documents, QStringLiteral("0.1.0"), opener.function(), nullptr));
+            album.check();
+            album.updates()->download();
+            album.waitFor(AppUpdates::Ready);
+            album.savePhones(mode + QStringLiteral("-ready"));
+            album.updates()->install();
+            album.waitFor(AppUpdates::Installed);
+            album.savePhones(mode + (multitask ? QStringLiteral("-handed-over") : QStringLiteral("-prepared")));
+            opener.opens = false;
+            album.updates()->install();
+            album.waitFor(AppUpdates::Failed);
+            album.savePhones(mode + QStringLiteral("-refused"));
+            album.updates()->discard();
+        }
+        // A shared app, whose files are not in Files
+        album.restart();
+        album.updates()->setInstaller(createIosInstaller(lcHome, {}, place.filePath(QStringLiteral("group/Documents")), QStringLiteral("0.1.0"),
+                                                         opener.function(), nullptr));
+        album.check();
+        album.savePhones(QStringLiteral("livecontainer-shared"));
+        github.end = FakeAppGitHub::kEnd;
+    }
 
     // After a search that nobody waited for
     album.setInstaller(new FakeInstaller);

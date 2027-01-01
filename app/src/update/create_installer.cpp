@@ -5,6 +5,10 @@
 
 #if defined(Q_OS_ANDROID)
 #include "update/android_installer.h"
+#elif defined(Q_OS_IOS)
+#include "update/ios_url_opener.h"
+#include "update/live_container_installer.h"
+#include <QStandardPaths>
 #elif defined(Q_OS_MACOS)
 #include "update/mac_installer.h"
 
@@ -29,7 +33,10 @@ AppInstaller *createAppInstaller(QObject *parent)
 #if defined(Q_OS_ANDROID)
     return new AndroidInstaller(parent);
 #elif defined(Q_OS_IOS)
-    return new PageOnly(ManualReason::NotPossible, parent);
+    // Outside LiveContainer, only the page of the release helps, see live_container.h.
+    return createIosInstaller(qEnvironmentVariable("LC_HOME_PATH"), qEnvironmentVariable("LP_HOME_PATH"),
+                              QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation), runningAppVersion(), openIosUrl,
+                              parent);
 #elif defined(Q_OS_MACOS)
     MacInstaller::Tools tools;
     tools.open = [](const QString &file) { return QDesktopServices::openUrl(QUrl::fromLocalFile(file)); };

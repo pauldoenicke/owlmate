@@ -13,3 +13,9 @@ void AppInstaller::startChecked(const QString &file, const QByteArray &sha256, s
             start();
     });
 }
+
+void AppInstaller::openInstallerApp()
+{
+    QMetaObject::invokeMethod(this, [this] { emit finished({InstallResult::Kind::Failed, {UpdateError::Code::NoFile}}); },
+                              Qt::QueuedConnection);
+}

@@ -20,6 +20,8 @@ class FakeAppGitHub
 {
 public:
     static inline const QString kEnd = QStringLiteral("linux-x86_64.AppImage");
+    // The kind of package of the system that is played, for example "ios-unsigniert.ipa"
+    QString end = kEnd;
 
     struct Release {
         QString version;
@@ -40,7 +42,7 @@ public:
     void add(const Release &release)
     {
         const QString tag = u'v' + release.version;
-        const QString name = appFileName(release.version, kEnd);
+        const QString name = appFileName(release.version, end);
         const QByteArray sum = QCryptographicHash::hash(release.file, QCryptographicHash::Sha256);
         const QByteArray sums = release.fileSum.value_or(sum).toHex() + "  " + name.toUtf8() + '\n'
             + QByteArray(64, 'c') + "  OwlMate-" + release.version.toUtf8() + "-web.zip\n";
@@ -72,7 +74,7 @@ public:
         settings.servers.site = site.url();
         settings.servers.storage = {storage.url()};
         settings.running = QStringLiteral("0.1.0");
-        settings.fileEnd = kEnd;
+        settings.fileEnd = end;
         settings.publicKey = key.publicKey();
         settings.folder = folder;
         settings.timeout = std::chrono::seconds(20);

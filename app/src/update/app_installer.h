@@ -15,6 +15,8 @@ enum class InstallWay {
     Installer, // starts the installation program, while the app ends
     System, // hands the package to the system, which asks the user
     OpenPackage, // opens the package and explains the steps
+    LiveContainer, // hands the package to LiveContainer, which asks the user
+    LiveContainerFiles, // puts the package into Files for LiveContainer and switches to it on request
     Manual, // Only the page of the release helps.
 };
 
@@ -24,6 +26,7 @@ enum class ManualReason {
     NotPackaged, // for example started from a build folder and not as an AppImage
     NoWritePermission,
     NotPossible, // The system does not allow it, as on the iPhone.
+    SharedInLiveContainer, // a shared app in LiveContainer outside multitask mode, whose files are not in Files
 };
 
 struct InstallSupport {
@@ -59,6 +62,13 @@ public:
     // Asked right before every step that cannot be taken back, for example while a game against a friend begins. As
     // long as it says yes, nothing is started or replaced.
     void setLockCheck(std::function<bool()> locked) { locked_ = std::move(locked); }
+
+    // A second step in another app, as with LiveContainer: after install() has put the file there, this opens the app
+    // that installs it. Also ends with finished() after returning.
+    virtual bool canOpenInstallerApp() const { return false; }
+    virtual void openInstallerApp();
+    // Deletes what install() has put elsewhere, when the user discards the download.
+    virtual void discardCopies() {}
 
 protected:
     bool isLocked() const { return locked_ && locked_(); }

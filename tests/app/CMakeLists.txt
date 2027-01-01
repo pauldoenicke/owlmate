@@ -56,7 +56,7 @@ qt_add_executable(screenshots EXCLUDE_FROM_ALL screenshots.cpp analysis_screensh
   album.h app_window.h engine_program.h fake_chesscom.h)
 target_link_libraries(screenshots PRIVATE OwlMateUi OwlMateUiplugin Qt6::Test)
 if(APP_UPDATES)
-  target_sources(screenshots PRIVATE update_screenshots.cpp update_screenshots.h update/fake_app_github.h update/fake_installer.h)
+  target_sources(screenshots PRIVATE update_screenshots.cpp update_screenshots.h update/fake_app_github.h update/fake_installer.h update/fake_opener.h)
   target_compile_definitions(screenshots PRIVATE APP_UPDATES)
   target_include_directories(screenshots PRIVATE "${PROJECT_SOURCE_DIR}")
   target_link_libraries(screenshots PRIVATE TF-PSA-Crypto::tfpsacrypto)
