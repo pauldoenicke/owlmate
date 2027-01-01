@@ -12,7 +12,7 @@ For a new session that does not know the previous chat. Personal notes are in `h
 
 1. **Set up (per clone):** `git config core.hooksPath .githooks` and set the noreply address as `git config user.email`.
 2. **App:** the next work package follows the order in the plan, one agent per work package to implement and a second one without prior knowledge to review. Ask the user before every merge.
-3. **Key for releases:** the user creates it with `scripts/release-key.sh` outside the repo, commits `packaging/release-signing-key.pub` and signs every release with `scripts/sign-release.sh`, see `docs/building.md`. Until the public key is in the repo, the apps only link to new versions.
+3. **Key for releases:** the public key is in `packaging/release-signing-key.pub` since 2027-01-01, the private one only with the user. Sign every release after it is published with `scripts/sign-release.sh <tag> <private key>`, see `docs/building.md`. Builds with the key offer only signed releases, so an unsigned one is not offered until it is signed. Releases up to 0.2.0 have no updates of the app at all.
 4. **Next release:** 0.2.0 is published since 2026-12-26 for iPhone, Linux, macOS, Windows and the browser, with all tests green on every system. Android still needs the signing key. The next release only on the order of the user. The pipeline runs the tests on macOS and Windows only in package builds, so a new test can fail there for the first time. If only a download failed (HTTP 503), `gh run rerun <run> --failed` after the end of the run is enough.
 
 Tests by hand on real devices are collected in work package 26, which always comes last. Do not ask the user for them in between, add them to that list.
