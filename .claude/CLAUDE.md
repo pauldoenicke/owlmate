@@ -28,6 +28,7 @@ Chess analysis with Qt 6 and C++20 for macOS, Linux, Windows, Android, iPhone an
 - Changes go to `main` only by pull request with squash merge, when `ci-ok` is green.
 - The PR title is a Conventional Commit and determines the release: `feat:` raises minor, `fix:` and `perf:` raise patch, `!` marks an incompatible change. Other types trigger no release.
 - **Commits, pull request titles and descriptions, comments, names, README, `docs/` and `.claude/` are in English.** Names include files, functions, variables, workflow steps and messages of scripts. This applies to PR titles too, because they become the commit message at the squash merge. Visible texts of the app are in German. Answers to the user in the chat are always in German.
+- **No Claude in the commit history:** commit messages, also of subagents and of the squash commit at a merge, carry no `Co-Authored-By` line and no other note about Claude or other tools. The user is the only author.
 - On feature branches of the app work packages, the main session may commit, push and create pull requests. Every merge needs an explicit OK from the user.
 - **Check the sender address at every merge:** At the merge, set the noreply address: `gh pr merge <no.> --squash --author-email <noreply address>`. Right after that, run `git fetch` and `git log origin/main -1 --format='%ae %ce'`: the author must be the user's noreply address, the committer `noreply@github.com`. If any other address appears, merge nothing more and inform the user immediately.
 
