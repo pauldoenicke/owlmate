@@ -33,6 +33,8 @@ private slots:
     void alwaysEndsTheInstallation();
     void searchesNotAfterTheInstallation();
     void discardsTheDownload();
+    void staysUsableAfterTheSystemGotTheFile_data();
+    void staysUsableAfterTheSystemGotTheFile();
 
 private:
     AppUpdates *updates() { return app_->singleton<AppUpdates>("AppUpdates"); }
@@ -400,6 +402,13 @@ void TestAppUpdates::discardsTheDownload()
     connect();
     searchAndLoad();
     QVERIFY(updates()->canDiscard());
+    // Not during a game against a friend, as everything else here
+    analysis()->setLocked(true);
+    QVERIFY(!updates()->canDiscard());
+    updates()->discard();
+    QVERIFY(updates()->isReadyToInstall());
+    analysis()->setLocked(false);
+    QVERIFY(updates()->canDiscard());
     const QDir folder(folder_->filePath("app-update"));
     QCOMPARE(folder.entryList(QDir::Files).size(), 1);
     updates()->discard();
@@ -414,6 +423,40 @@ void TestAppUpdates::discardsTheDownload()
     updates()->download();
     QTRY_COMPARE(updates()->state(), AppUpdates::Ready);
     QVERIFY(updates()->isReadyToInstall());
+}
+
+void TestAppUpdates::staysUsableAfterTheSystemGotTheFile_data()
+{
+    QTest::addColumn<int>("kind");
+    // The user cancels the question of Android, or closes the .dmg without copying the app.
+    QTest::newRow("Android") << static_cast<int>(InstallResult::Kind::HandedOver);
+    QTest::newRow("macOS") << static_cast<int>(InstallResult::Kind::ManualSteps);
+}
+
+void TestAppUpdates::staysUsableAfterTheSystemGotTheFile()
+{
+    QFETCH(int, kind);
+    github_->add({.version = "0.2.0"});
+    FakeInstaller *installer = connect();
+    installer->result = {static_cast<InstallResult::Kind>(kind)};
+    searchAndLoad();
+    QSignalSpy ended(updates(), &AppUpdates::installEnded);
+    updates()->install();
+    QTRY_COMPARE(ended.size(), 1);
+    QCOMPARE(ended.first().first(), false);
+    QCOMPARE(updates()->state(), AppUpdates::Installed);
+    // Once more, as nothing has been installed
+    QVERIFY(updates()->isReadyToInstall());
+    updates()->install();
+    QTRY_COMPARE(installer->files.size(), 2);
+    QTRY_COMPARE(ended.size(), 2);
+    // Or away with it, and a search
+    QVERIFY(updates()->canDiscard());
+    updates()->discard();
+    QCOMPARE(updates()->state(), AppUpdates::Idle);
+    const int searches = github_->searches();
+    updates()->check();
+    QTRY_COMPARE(github_->searches(), searches + 1);
 }
 
 int main(int argc, char **argv)

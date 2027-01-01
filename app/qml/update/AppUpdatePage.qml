@@ -70,7 +70,7 @@ ScrollPage {
     }
     AppButton {
         Layout.fillWidth: true
-        visible: AppUpdates.canDownload && !AppUpdates.busy && !AppUpdates.readyToInstall && AppUpdates.state !== AppUpdates.Installed
+        visible: AppUpdates.canDownload && !AppUpdates.busy && !AppUpdates.readyToInstall && !AppUpdates.runsElsewhere
         primary: true
         text: (AppUpdates.downloadedSize ? qsTr("Download von OwlMate %1 fortsetzen …") : qsTr("OwlMate %1 laden …")).arg(AppUpdates.offered)
         onClicked: download.open()
@@ -83,15 +83,8 @@ ScrollPage {
     }
     AppButton {
         Layout.fillWidth: true
-        // Deletes the loaded version, so that a search can find a newer one.
-        visible: AppUpdates.canDiscard && !AppUpdates.blocked
-        text: qsTr("Download verwerfen")
-        onClicked: AppUpdates.discard()
-    }
-    AppButton {
-        Layout.fillWidth: true
         // A search would forget the loaded version, or offer the one just installed.
-        visible: !AppUpdates.busy && !AppUpdates.blocked && !AppUpdates.readyToInstall && AppUpdates.state !== AppUpdates.Installed
+        visible: !AppUpdates.busy && !AppUpdates.blocked && !AppUpdates.readyToInstall && !AppUpdates.runsElsewhere
         text: qsTr("Jetzt suchen")
         onClicked: AppUpdates.check()
     }
@@ -100,6 +93,15 @@ ScrollPage {
         visible: AppUpdates.offered
         text: qsTr("Seite der Version öffnen")
         onClicked: Qt.openUrlExternally(AppUpdates.page)
+    }
+    AppButton {
+        Layout.fillWidth: true
+        // Away from the button that installs, and asked about first: deletes the loaded version, so that a search can
+        // find a newer one.
+        Layout.topMargin: 16
+        visible: AppUpdates.canDiscard
+        text: qsTr("Download verwerfen")
+        onClicked: discarding.open()
     }
 
     Heading {
@@ -137,5 +139,14 @@ ScrollPage {
         link: AppUpdates.page
         confirmText: qsTr("Laden")
         onConfirmed: AppUpdates.download()
+    }
+    ConfirmQuestion {
+        id: discarding
+
+        title: qsTr("Download von OwlMate %1 verwerfen?").arg(AppUpdates.offered)
+        text: qsTr("Die geladene Datei, %1 groß, wird von diesem Gerät gelöscht. Danach kann OwlMate wieder nach einer neueren Version "
+                   + "suchen.").arg(AppUpdates.offeredSize)
+        confirmText: qsTr("Verwerfen")
+        onConfirmed: AppUpdates.discard()
     }
 }

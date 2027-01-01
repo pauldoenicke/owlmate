@@ -47,6 +47,15 @@ public:
         album_.setLook(Appearance::Light);
         app().resize(kSizes.first());
     }
+    // The page scrolls to a control with the focus.
+    void focus(const QString &text)
+    {
+        QQuickItem *button = app().itemWithText(text);
+        if (!button)
+            qFatal("No button %s", qPrintable(text));
+        button->forceActiveFocus(Qt::TabFocusReason);
+        app().window()->grabWindow();
+    }
     void press(const QString &text)
     {
         QQuickItem *button = app().itemWithText(text);
@@ -121,6 +130,12 @@ void saveAppUpdate(const QString &folder)
     album.updates()->download();
     album.waitFor(AppUpdates::Ready);
     album.save(QStringLiteral("ready"));
+    // Far from the button that installs, and asked about first
+    album.focus(QStringLiteral("Download verwerfen"));
+    album.save(QStringLiteral("discard"));
+    album.press(QStringLiteral("Download verwerfen"));
+    album.save(QStringLiteral("discard-question"));
+    QTest::keyClick(album.app().window(), Qt::Key_Escape);
     album.updates()->install();
     album.save(QStringLiteral("installing"));
     album.finishInstall({InstallResult::Kind::Failed, {UpdateError::Code::StartFailed}});

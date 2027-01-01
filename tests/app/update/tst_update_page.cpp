@@ -211,7 +211,11 @@ void TestUpdatePage::discardWorksByTouch()
     // A newer version came out while this one waited.
     github_->add({.version = "0.3.0"});
     use("Download verwerfen");
-    QCOMPARE(updates()->state(), AppUpdates::Idle);
+    // Asks first, and keeps it without a yes
+    QTRY_VERIFY(app_->itemWithText("Download von OwlMate 0.2.0 verwerfen?"));
+    QCOMPARE(updates()->state(), AppUpdates::Ready);
+    use("Verwerfen");
+    QTRY_COMPARE(updates()->state(), AppUpdates::Idle);
     QVERIFY(installer_->files.isEmpty());
     use("Jetzt suchen");
     QTRY_COMPARE(updates()->offered(), "0.3.0");

@@ -43,6 +43,8 @@ class AppUpdates : public QObject
     Q_PROPERTY(bool readyToInstall READ isReadyToInstall NOTIFY changed FINAL)
     // A loaded version waits and can be deleted.
     Q_PROPERTY(bool canDiscard READ canDiscard NOTIFY changed FINAL)
+    // The new version has started in its own window, while this one stays for a game or a presentation.
+    Q_PROPERTY(bool runsElsewhere READ runsElsewhere NOTIFY changed FINAL)
     // for the button that installs
     Q_PROPERTY(QString installText READ installText NOTIFY changed FINAL)
     // What an interrupted download has left behind, empty if nothing
@@ -89,6 +91,7 @@ public:
     QString installText() const;
     bool isReadyToInstall() const;
     bool canDiscard() const;
+    bool runsElsewhere() const { return runsElsewhere_; }
     QString downloadedSize() const;
     QString text() const;
     double progress() const;
@@ -138,4 +141,6 @@ private:
     bool quiet_ = false; // Nobody has asked for this search.
     bool foundQuietly_ = false; // The offer comes from a search that nobody has asked for.
     bool wasBlocked_ = false;
+    // The new version runs in its own window, so a search would offer it, and its file is no longer needed.
+    bool runsElsewhere_ = false;
 };

@@ -257,7 +257,7 @@ void AppUpdates::startCheck(bool quietly)
 {
     // A search would forget the checked file, which may be on its way to the installation right now. After an
     // installation, it would offer the version that has just been installed.
-    if (isBlocked() || isBusy() || isReadyToInstall() || state_ == Installed)
+    if (isBlocked() || isBusy() || isReadyToInstall() || runsElsewhere_)
         return;
     quiet_ = quietly;
     updater_->check();
@@ -289,7 +289,9 @@ void AppUpdates::cancel()
 
 bool AppUpdates::isReadyToInstall() const
 {
-    return updater_->state() == AppUpdater::State::Ready && state_ != Installing && state_ != Installed;
+    // After Android or the Finder got the file, the user may have cancelled. So only a version that already runs
+    // elsewhere ends it.
+    return updater_->state() == AppUpdater::State::Ready && state_ != Installing && !runsElsewhere_;
 }
 
 void AppUpdates::install()
@@ -313,8 +315,8 @@ void AppUpdates::install()
 
 bool AppUpdates::canDiscard() const
 {
-    // After an installation, a search would then offer the version that has just been installed.
-    return updater_->state() == AppUpdater::State::Ready && state_ != Installing && state_ != Installed;
+    // Never during a game against a friend or a presentation, as nothing else here
+    return isReadyToInstall() && !isBlocked();
 }
 
 void AppUpdates::discard()
@@ -370,6 +372,7 @@ void AppUpdates::finishInstall(const InstallResult &result)
             return;
         }
         // The new version answered just when a game against a friend or a presentation began. That goes on here.
+        runsElsewhere_ = true;
         setState(Installed, tr("OwlMate %1 ist installiert und läuft schon in einem eigenen Fenster. Beende diese Version nach der "
                                "Partie oder der Präsentation.").arg(version));
         break;

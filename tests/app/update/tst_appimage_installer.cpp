@@ -8,12 +8,11 @@
 #include <QCoreApplication>
 #include <QDeadlineTimer>
 #include <QDir>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
-#include <cerrno>
-#include <csignal>
 #include <functional>
 
 using namespace std::chrono_literals;
@@ -317,17 +316,23 @@ void TestAppImageInstaller::goesOnWithoutAnswerAboutSpace()
 
 QByteArray TestAppImageInstaller::lateVersion()
 {
-    // Notes its number and does not answer for longer than any test waits.
-    return "#!/bin/sh\necho $$ > '" + folder_->filePath("late.pid").toUtf8() + "'\nexec sleep 60\n";
+    // Does not answer for longer than any test waits. Without exec, so that its process keeps the path of the file.
+    return "#!/bin/sh\nwhile :; do sleep 0.1; done\n";
 }
 
 bool TestAppImageInstaller::hasEnded()
 {
-    bool ok = false;
-    const qint64 pid = FakePrograms::read(folder_->filePath("late.pid")).trimmed().toLongLong(&ok);
-    if (!ok || pid <= 0)
-        return false;
-    return waitUntil([pid] { return ::kill(static_cast<pid_t>(pid), 0) != 0 && errno == ESRCH; });
+    // The system may end the version before it has run a single command, so the test looks for every process that
+    // runs a file of this test, by its command line. Only the processes of this test can have the temporary folder
+    // in it.
+    const QByteArray folder = folder_->path().toUtf8();
+    return waitUntil([&folder] {
+        QProcess ps;
+        ps.start(QStringLiteral("ps"), {"-A", "-ww", "-o", "args="});
+        if (!ps.waitForFinished(5000) || ps.exitCode() != 0)
+            return false;
+        return !ps.readAllStandardOutput().contains(folder);
+    });
 }
 
 QTEST_GUILESS_MAIN(TestAppImageInstaller)

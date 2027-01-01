@@ -192,6 +192,9 @@ void TestReleaseSignature::signsOnlyWhatWasChecked()
     QCOMPARE(commit.size(), 40);
     QVERIFY(runGit({"clone", "-q", origin, clone}));
     QVERIFY(runGit({"-C", clone, "tag", "-d", "v0.2.0"})); // fetched by the script
+    // GitHub as the script sees it. The origin of the clone does not count.
+    QString gitUrl = origin;
+    QVERIFY(runGit({"-C", clone, "remote", "set-url", "origin", folder.filePath("elsewhere.git")}));
     const QString work = folder.filePath("work");
     QVERIFY(QDir().mkpath(work));
     QProcess keys;
@@ -242,6 +245,7 @@ void TestReleaseSignature::signsOnlyWhatWasChecked()
         environment.insert("FAKE_COMMIT", QString::fromLatin1(tagCommit));
         environment.insert("OWLMATE_PUBLIC_KEY", publicPath);
         environment.insert("OWLMATE_CLONE", clone);
+        environment.insert("OWLMATE_GIT_URL", gitUrl);
         environment.insert("OWLMATE_WORK_DIR", work);
         script.setProcessEnvironment(environment);
         script.setProcessChannelMode(QProcess::MergedChannels);
@@ -309,6 +313,12 @@ void TestReleaseSignature::signsOnlyWhatWasChecked()
     QVERIFY(runGit({"-C", maker, "push", "-q", "-f", origin, "v0.2.0"}));
     run = sign("y\n", parent);
     QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY(!QFile::exists(uploaded));
+    // GitHub cannot be reached.
+    gitUrl = folder.filePath("missing.git");
+    run = sign("y\n", parent);
+    QVERIFY2(run.exitCode != 0, run.output.constData());
+    QVERIFY2(run.output.contains("could not be reached"), run.output.constData());
     QVERIFY(!QFile::exists(uploaded));
     // The work folder, on a disk of choice, is empty again.
     QCOMPARE(QDir(work).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), QStringList());

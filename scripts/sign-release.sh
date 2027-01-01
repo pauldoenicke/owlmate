@@ -23,6 +23,7 @@ public=${OWLMATE_PUBLIC_KEY:-$source_folder/packaging/release-signing-key.pub}
 main=${OWLMATE_MAIN_REF:-origin/main}
 # The clone that knows the commits, this one unless the tests say otherwise
 clone=${OWLMATE_CLONE:-$source_folder}
+git_url=${OWLMATE_GIT_URL:-https://github.com/$repository.git}
 
 if [[ ! -f $key ]]; then
   echo "The private key $key does not exist." >&2
@@ -70,9 +71,18 @@ for file in "$work/assets"/*; do
 done
 
 commit=$(gh api "repos/$repository/commits/$tag" --jq .sha)
-# The tag as git knows it. A tag that exists here with another commit is not replaced.
-if ! git -C "$clone" fetch --quiet origin "refs/tags/$tag:refs/tags/$tag"; then
-  echo "The tag $tag could not be fetched, or it differs from the one in this clone. Nothing was signed." >&2
+# The tag as git knows it, always from the repository on GitHub, whatever origin names. A tag that exists here with
+# another commit is not replaced.
+if ! remote_tag=$(git -C "$clone" ls-remote --tags "$git_url" "refs/tags/$tag"); then
+  echo "$git_url could not be reached. Check the network and try again. Nothing was signed." >&2
+  exit 1
+fi
+if [[ -z $remote_tag ]]; then
+  echo "$git_url has no tag $tag. Nothing was signed." >&2
+  exit 1
+fi
+if ! git -C "$clone" fetch --quiet --no-tags "$git_url" "refs/tags/$tag:refs/tags/$tag"; then
+  echo "The tag $tag on GitHub differs from the one in this clone, or the fetch failed. Nothing was signed." >&2
   exit 1
 fi
 local_commit=$(git -C "$clone" rev-parse --verify --quiet "refs/tags/$tag^{commit}" || true)
