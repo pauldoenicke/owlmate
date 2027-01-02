@@ -6,31 +6,12 @@
 #include "update/update_start.h"
 
 #include <QCoreApplication>
-#include <QDeadlineTimer>
 #include <QDir>
-#include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
-#include <functional>
-
 using namespace std::chrono_literals;
-
-namespace {
-
-bool waitUntil(const std::function<bool()> &condition)
-{
-    QDeadlineTimer deadline(10s);
-    while (!condition()) {
-        if (deadline.hasExpired())
-            return false;
-        QTest::qWait(20);
-    }
-    return true;
-}
-
-} // namespace
 
 // The AppImage replaces itself, with shell scripts in place of the versions
 class TestAppImageInstaller : public QObject
@@ -322,17 +303,7 @@ QByteArray TestAppImageInstaller::lateVersion()
 
 bool TestAppImageInstaller::hasEnded()
 {
-    // The system may end the version before it has run a single command, so the test looks for every process that
-    // runs a file of this test, by its command line. Only the processes of this test can have the temporary folder
-    // in it.
-    const QByteArray folder = folder_->path().toUtf8();
-    return waitUntil([&folder] {
-        QProcess ps;
-        ps.start(QStringLiteral("ps"), {"-A", "-ww", "-o", "args="});
-        if (!ps.waitForFinished(5000) || ps.exitCode() != 0)
-            return false;
-        return !ps.readAllStandardOutput().contains(folder);
-    });
+    return FakePrograms::noneRunsFrom(folder_->path());
 }
 
 QTEST_GUILESS_MAIN(TestAppImageInstaller)

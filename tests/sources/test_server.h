@@ -82,11 +82,13 @@ private:
         requests.append(request);
         // A client that gave up a request closes its connection before it sends the next one. Windows may report
         // that only after the next request, so the connections that wait are asked themselves.
-        m_waiting.removeIf([](const QPointer<QTcpSocket> &other) {
+        // Asking may report new data and come back here, so it works on a copy.
+        const QList<QPointer<QTcpSocket>> waiting = m_waiting;
+        for (const QPointer<QTcpSocket> &other : waiting) {
             if (other && other->state() == QAbstractSocket::ConnectedState)
                 other->waitForReadyRead(0);
-            return !other || other->state() != QAbstractSocket::ConnectedState;
-        });
+        }
+        m_waiting.removeIf([](const QPointer<QTcpSocket> &other) { return !other || other->state() != QAbstractSocket::ConnectedState; });
         m_waiting.append(socket);
         openRequests = int(m_waiting.size());
         mostOpenRequests = std::max(mostOpenRequests, openRequests);
