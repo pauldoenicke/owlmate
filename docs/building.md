@@ -42,7 +42,7 @@ The Windows version can also be built and tested on Linux with [Wine](https://ww
 - Configure with `-DCMAKE_RC_FLAGS=--use-temp-file`, otherwise `windres` cannot start the compiler.
 - `cmd.exe` cannot run the nested command that builds Mbed TLS. In `build.ninja`, remove `cmd.exe /C "…"` around `POST_BUILD` and keep what is inside.
 - Wine ignores variables with `QT_` from outside. Set them inside: `wine cmake -E env QT_QPA_FONTDIR=D:/fonts ctest --test-dir build --output-on-failure`.
-- Lock files, links and refused connections do not behave as on Windows. `app.files`, `app.old_name_takeover`, `app.search`, `engine.archive`, `sources.chesscom.http_client`, `sources.search.game_search` and `sources.game_source` fail for that reason, and locks left by `app.files` disturb the tests after it.
+- Lock files, links and refused connections do not behave as on Windows. `app.files`, `app.old_name_takeover`, `app.search`, `app.update.app_updater`, `app.update.app_updates`, `engine.archive`, `sources.chesscom.http_client`, `sources.search.game_search` and `sources.game_source` fail for that reason, and locks left by `app.files` disturb the tests after it.
 
 What passes there can still fail on Windows, and the other way round.
 

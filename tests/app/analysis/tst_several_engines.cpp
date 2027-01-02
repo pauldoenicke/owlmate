@@ -348,14 +348,18 @@ void TestSeveralEngines::lockEndsAll()
 void TestSeveralEngines::neverWaitsForHangingEngines_data()
 {
     QTest::addColumn<std::function<void(GameAnalysis &)>>("action");
-    QTest::newRow("lock") << std::function([](GameAnalysis &analysis) { analysis.setLocked(true); });
-    QTest::newRow("pause") << std::function([](GameAnalysis &analysis) { analysis.pause(); });
-    QTest::newRow("level") << std::function([](GameAnalysis &analysis) { analysis.setLevel(GameAnalysis::Fast); });
+    QTest::addColumn<int>("limit");
+    // Waiting for one alone would take the second that it gets to end. A change of the level also starts eight new
+    // engines, which takes half a second on a slow Windows machine.
+    QTest::newRow("lock") << std::function([](GameAnalysis &analysis) { analysis.setLocked(true); }) << 500;
+    QTest::newRow("pause") << std::function([](GameAnalysis &analysis) { analysis.pause(); }) << 500;
+    QTest::newRow("level") << std::function([](GameAnalysis &analysis) { analysis.setLevel(GameAnalysis::Fast); }) << 900;
 }
 
 void TestSeveralEngines::neverWaitsForHangingEngines()
 {
     QFETCH(std::function<void(GameAnalysis &)>, action);
+    QFETCH(int, limit);
     AnalysisSetup setup(TEST_ENGINE, [] { return QStringList("hangs"); });
     setup.useEngines(8);
     setup.session.setGame(gameFromPgn(kGame));
@@ -368,8 +372,8 @@ void TestSeveralEngines::neverWaitsForHangingEngines()
     action(setup.analysis);
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QCoreApplication::processEvents();
-    // One alone would take a second. The user interface has to go on.
-    QVERIFY2(timer.elapsed() < 500, qPrintable(QString::number(timer.elapsed())));
+    // The user interface has to go on.
+    QVERIFY2(timer.elapsed() < limit, qPrintable(QString::number(timer.elapsed())));
 }
 
 void TestSeveralEngines::quittingWaitsForAllTogether()

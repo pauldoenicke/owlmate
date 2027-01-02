@@ -151,28 +151,34 @@ if(APP_UPDATES)
     src/update/app_updates.h
     src/update/app_version.cpp
     src/update/app_version.h
-    src/update/appimage_installer.cpp
-    src/update/appimage_installer.h
     src/update/copied_package.cpp
     src/update/copied_package.h
     src/update/create_installer.cpp
     src/update/daily_check.cpp
     src/update/daily_check.h
-    src/update/installer_start.cpp
-    src/update/installer_start.h
     src/update/live_container.cpp
     src/update/live_container.h
     src/update/live_container_installer.cpp
     src/update/live_container_installer.h
-    src/update/mac_installer.cpp
-    src/update/mac_installer.h
+    src/update/page_only.h
     src/update/release_verification.cpp
     src/update/release_verification.h
-    src/update/replace_and_restart.cpp
-    src/update/replace_and_restart.h
     src/update/update_start.cpp
     src/update/update_start.h
   )
+  if(NOT (ANDROID OR IOS))
+    # They start programs, which iOS does not allow. The tests of every desktop use all of them.
+    list(APPEND update_sources
+      src/update/appimage_installer.cpp
+      src/update/appimage_installer.h
+      src/update/installer_start.cpp
+      src/update/installer_start.h
+      src/update/mac_installer.cpp
+      src/update/mac_installer.h
+      src/update/replace_and_restart.cpp
+      src/update/replace_and_restart.h
+    )
+  endif()
   if(ANDROID)
     list(APPEND update_sources src/update/android_install_call.h src/update/android_installer.cpp src/update/android_installer.h)
   endif()

@@ -26,6 +26,7 @@ private slots:
     void opensThePackageIfItContainsNoApp();
     void opensThePackageIfTheCopyFails();
     void comesBackIfTheNewVersionDoesNotStart();
+    void endsAVersionThatAnswersTooLate();
     void refusesAChangedPackage();
 
 private:
@@ -189,6 +190,20 @@ void TestMacInstaller::comesBackIfTheNewVersionDoesNotStart()
     QCOMPARE(result.error.code, UpdateError::Code::StartFailed);
     QVERIFY(FakePrograms::read(bundle_ + "/Contents/MacOS/OwlMate").contains("old version"));
     QVERIFY(!QFileInfo::exists(ReplaceAndRestart::oldPath(bundle_)));
+}
+
+void TestMacInstaller::endsAVersionThatAnswersTooLate()
+{
+    // A real program, whose path macOS compares before it ends the process
+    const QByteArray late = FakePrograms::read(QStringLiteral(LATE_VERSION));
+    QVERIFY(!late.isEmpty());
+    MacInstaller installer(bundle_, folder_->filePath("markers"), 300ms, tools());
+    const InstallResult result = install(installer, package(late));
+    QCOMPARE(result.kind, InstallResult::Kind::Failed);
+    QCOMPARE(result.error.code, UpdateError::Code::StartFailed);
+    QVERIFY(FakePrograms::read(bundle_ + "/Contents/MacOS/OwlMate").contains("old version"));
+    // Not running beside the old one
+    QVERIFY(FakePrograms::noneRunsFrom(folder_->path()));
 }
 
 void TestMacInstaller::refusesAChangedPackage()

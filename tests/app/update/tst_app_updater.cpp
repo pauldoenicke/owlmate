@@ -387,14 +387,29 @@ void TestAppUpdater::needsSpace()
 
 void TestAppUpdater::needsWritePermission()
 {
-    if (QFile(folder_->path()).permissions() == QFile::Permissions() || qEnvironmentVariable("USER") == u"root")
-        QSKIP("Root may write everywhere");
     github_->add({.version = "0.2.0"});
-    QVERIFY(QFile::setPermissions(folder_->path(), QFile::ReadOwner | QFile::ExeOwner));
-    const std::optional<UpdateError> error = searchAndDownload();
+    // A file where the folder should be, on every system
+    {
+        QFile file(path_);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+    }
+    std::optional<UpdateError> error = searchAndDownload();
     QVERIFY(error);
     QCOMPARE(error->code, UpdateError::Code::CannotWrite);
     QCOMPARE(github_->downloads("AppImage"), 0);
+    QVERIFY(QFile::remove(path_));
+
+#ifndef Q_OS_WIN
+    // A folder without write permission. Windows has none to take away, QFile::setPermissions() only marks files as
+    // read-only there.
+    if (QFile(folder_->path()).permissions() == QFile::Permissions() || qEnvironmentVariable("USER") == u"root")
+        QSKIP("Root may write everywhere");
+    QVERIFY(QFile::setPermissions(folder_->path(), QFile::ReadOwner | QFile::ExeOwner));
+    error = searchAndDownload();
+    QVERIFY(error);
+    QCOMPARE(error->code, UpdateError::Code::CannotWrite);
+    QCOMPARE(github_->downloads("AppImage"), 0);
+#endif
 }
 
 void TestAppUpdater::canBeCancelledDuringTheDownload()

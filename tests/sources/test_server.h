@@ -80,7 +80,18 @@ private:
                 request.headers.insert(line.first(colon).toLower(), line.mid(colon + 1).trimmed());
         }
         requests.append(request);
-        mostOpenRequests = std::max(mostOpenRequests, ++openRequests);
+        // A client that gave up a request closes its connection before it sends the next one. Windows may report
+        // that only after the next request, so the connections that wait are asked themselves.
+        // Asking may report new data and come back here, so it works on a copy.
+        const QList<QPointer<QTcpSocket>> waiting = m_waiting;
+        for (const QPointer<QTcpSocket> &other : waiting) {
+            if (other && other->state() == QAbstractSocket::ConnectedState)
+                other->waitForReadyRead(0);
+        }
+        m_waiting.removeIf([](const QPointer<QTcpSocket> &other) { return !other || other->state() != QAbstractSocket::ConnectedState; });
+        m_waiting.append(socket);
+        openRequests = int(m_waiting.size());
+        mostOpenRequests = std::max(mostOpenRequests, openRequests);
         // Later, so that requests at the same time would be noticed.
         QMetaObject::invokeMethod(
             socket, [this, socket, request] { answer(socket, request); }, Qt::QueuedConnection);
@@ -89,7 +100,8 @@ private:
     void answer(QTcpSocket *socket, const TestRequest &request)
     {
         const TestResponse response = m_handler(request);
-        --openRequests;
+        m_waiting.removeOne(socket);
+        openRequests = int(m_waiting.size());
         if (response.hangs)
             return;
         QByteArray data = "HTTP/1.1 " + QByteArray::number(response.status) + " Test\r\nConnection: close\r\n";
@@ -101,6 +113,7 @@ private:
             socket->disconnectFromHost();
     }
 
+    QList<QPointer<QTcpSocket>> m_waiting; // requests read but not answered, in connections that are still open
     quint16 m_port = 0;
     Handler m_handler;
     QTcpServer m_server;
