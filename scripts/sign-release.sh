@@ -10,7 +10,7 @@
 # on the commit of the tag and that it is part of origin/main, checks with gh attestation verify that release.yml
 # built each file on main from that commit, and asks before it signs. Releases from before the attestations need
 # --no-attestations, which a draft never gets. A release that is already published gets the signature and stays as it is. The packages are
-# large, so OWLMATE_WORK_DIR may name a folder on a disk with enough space. The default is a temporary folder in
+# large, so OWLMATE_WORK_DIR may name a folder on a disk with enough space, which is created if needed. The default is a temporary folder in
 # ${TMPDIR:-/tmp}. What it cannot notice: code that somebody brought to main himself, see docs/building.md.
 set -euo pipefail
 
@@ -42,7 +42,9 @@ if [[ ! -f $public ]]; then
   exit 1
 fi
 
-work=$(mktemp -d "${OWLMATE_WORK_DIR:-${TMPDIR:-/tmp}}/owlmate-sign.XXXXXX")
+parent=${OWLMATE_WORK_DIR:-${TMPDIR:-/tmp}}
+mkdir -p -- "$parent"
+work=$(mktemp -d "$parent/owlmate-sign.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/assets"
 
