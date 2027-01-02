@@ -210,8 +210,8 @@ void TestReleaseSignature::signsOnlyWhatWasChecked()
     // GitHub as the script sees it. The origin of the clone does not count.
     QString gitUrl = origin;
     QVERIFY(runGit({"-C", clone, "remote", "set-url", "origin", folder.filePath("elsewhere.git")}));
-    const QString work = folder.filePath("work");
-    QVERIFY(QDir().mkpath(work));
+    // A folder for the packages that does not exist yet, as on the first run. The script creates it.
+    const QString work = folder.filePath("cache/owlmate-sign");
     QProcess keys;
     keys.start(QStringLiteral(RELEASE_KEY_SCRIPT), {folder.filePath("keys")});
     QVERIFY(keys.waitForFinished(30'000));
