@@ -2,7 +2,7 @@
 #include "update/live_container_installer.h"
 
 #include "update/copied_package.h"
-#include "update/installer_start.h"
+#include "update/page_only.h"
 
 #include <QDir>
 #include <QFile>

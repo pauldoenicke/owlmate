@@ -33,6 +33,14 @@ namespace {
 
 const QByteArray kSums = "4a5b  OwlMate-0.2.0-linux-x86_64.AppImage\n";
 
+// The maintainer signs on Linux or macOS. Windows cannot start the scripts as programs.
+constexpr bool kRunsShellScripts =
+#ifdef Q_OS_WIN
+    false;
+#else
+    true;
+#endif
+
 } // namespace
 
 void TestReleaseSignature::acceptsTheRightSignature()
@@ -100,6 +108,8 @@ void TestReleaseSignature::refusesUnusableKeys()
 // signs with OpenSSL.
 void TestReleaseSignature::acceptsWhatOpenSslMakes()
 {
+    if (!kRunsShellScripts)
+        QSKIP("Needs a system that runs shell scripts");
     const QString openssl = QStandardPaths::findExecutable("openssl");
     if (openssl.isEmpty())
         QSKIP("Needs the program openssl");
@@ -140,6 +150,8 @@ void TestReleaseSignature::acceptsWhatOpenSslMakes()
 
 void TestReleaseSignature::keepsKeysOutOfEveryRepository()
 {
+    if (!kRunsShellScripts)
+        QSKIP("Needs a system that runs shell scripts");
     const QString git = QStandardPaths::findExecutable("git");
     if (git.isEmpty() || QStandardPaths::findExecutable("openssl").isEmpty())
         QSKIP("Needs the programs git and openssl");
@@ -164,6 +176,8 @@ void TestReleaseSignature::keepsKeysOutOfEveryRepository()
 // scripts/sign-release.sh, with a fake gh that serves a release from a folder
 void TestReleaseSignature::signsOnlyWhatWasChecked()
 {
+    if (!kRunsShellScripts)
+        QSKIP("Needs a system that runs shell scripts");
     const QString git = QStandardPaths::findExecutable("git");
     const QString openssl = QStandardPaths::findExecutable("openssl");
     if (git.isEmpty() || openssl.isEmpty() || QStandardPaths::findExecutable("bash").isEmpty())

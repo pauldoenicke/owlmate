@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "update/app_installer.h"
 #include "update/app_update_settings.h"
-#include "update/installer_start.h"
+#include "update/page_only.h"
 
 #if defined(Q_OS_ANDROID)
 #include "update/android_installer.h"
@@ -14,6 +14,8 @@
 
 #include <QDesktopServices>
 #include <QUrl>
+#elif defined(Q_OS_WIN)
+#include "update/installer_start.h"
 #elif defined(Q_OS_LINUX)
 #include "update/appimage_installer.h"
 

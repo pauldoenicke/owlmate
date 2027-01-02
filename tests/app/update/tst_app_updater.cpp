@@ -387,6 +387,9 @@ void TestAppUpdater::needsSpace()
 
 void TestAppUpdater::needsWritePermission()
 {
+#ifdef Q_OS_WIN
+    QSKIP("Folders there have no write permission to take away, QFile::setPermissions() only marks files as read-only");
+#endif
     if (QFile(folder_->path()).permissions() == QFile::Permissions() || qEnvironmentVariable("USER") == u"root")
         QSKIP("Root may write everywhere");
     github_->add({.version = "0.2.0"});

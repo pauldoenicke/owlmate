@@ -409,13 +409,14 @@ void TestAppUpdates::discardsTheDownload()
     QVERIFY(updates()->isReadyToInstall());
     analysis()->setLocked(false);
     QVERIFY(updates()->canDiscard());
+    // With the lock of this window, which Windows does not hide as other systems hide names with a dot
     const QDir folder(folder_->filePath("app-update"));
-    QCOMPARE(folder.entryList(QDir::Files).size(), 1);
+    QCOMPARE(folder.entryList(QDir::Files | QDir::Hidden).size(), 2);
     updates()->discard();
     QCOMPARE(updates()->state(), AppUpdates::Idle);
     QVERIFY(!updates()->isReadyToInstall());
     QVERIFY(!updates()->canDiscard());
-    QCOMPARE(folder.entryList(QDir::Files), QStringList());
+    QCOMPARE(folder.entryList(QDir::Files | QDir::Hidden), QStringList());
     // A newer release can be found and loaded again.
     github_->add({.version = "0.3.0"});
     updates()->check();

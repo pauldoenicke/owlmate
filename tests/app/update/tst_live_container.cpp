@@ -159,9 +159,11 @@ void TestLiveContainer::buildsTheInstallAddress()
 void TestLiveContainer::namesThePlaceInFiles()
 {
     QCOMPARE(liveContainerFilesPlace(documents_, lcHome_), "LiveContainer › Data › Application › 1A2B3C4D… › Documents");
-    // Also through a link, as /var and /private/var on iOS
+#ifndef Q_OS_WIN
+    // Also through a link, as /var and /private/var on iOS. QFile::link() makes a shortcut on Windows instead.
     QVERIFY(QFile::link(lcHome_, folder_->filePath("link")));
     QCOMPARE(liveContainerFilesPlace(documents_, folder_->filePath("link")), "LiveContainer › Data › Application › 1A2B3C4D… › Documents");
+#endif
     // Shared apps lie in the app group, which Files does not show.
     QCOMPARE(liveContainerFilesPlace(folder_->filePath("group/LiveContainer/Data/Application/X/Documents"), lcHome_), QString());
     QCOMPARE(liveContainerFilesPlace(lcHome_ + "/Documents", lcHome_), QString());
@@ -284,9 +286,12 @@ void TestLiveContainer::normalModePutsTheCheckedFileIntoFiles()
     QVERIFY(opener_.urls.isEmpty());
     const QString copy = documents_ + "/OwlMate-0.2.0-ios-unsigniert.ipa";
     QCOMPARE(installer.prepared(), copy);
-    QFile file(copy);
-    QVERIFY(file.open(QIODevice::ReadOnly));
-    QCOMPARE(file.readAll(), "new version\n");
+    {
+        // Closed again, because Windows cannot remove an open file
+        QFile file(copy);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), "new version\n");
+    }
     QVERIFY(installer.canOpenInstallerApp());
 
     installer.openInstallerApp();

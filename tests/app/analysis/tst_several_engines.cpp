@@ -368,8 +368,9 @@ void TestSeveralEngines::neverWaitsForHangingEngines()
     action(setup.analysis);
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QCoreApplication::processEvents();
-    // One alone would take a second. The user interface has to go on.
-    QVERIFY2(timer.elapsed() < 500, qPrintable(QString::number(timer.elapsed())));
+    // Waiting for one alone would take the second that it gets to end. The user interface has to go on. A change of
+    // the level starts eight new engines in that time, which takes half a second on a slow Windows machine.
+    QVERIFY2(timer.elapsed() < 1000, qPrintable(QString::number(timer.elapsed())));
 }
 
 void TestSeveralEngines::quittingWaitsForAllTogether()
